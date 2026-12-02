@@ -1,0 +1,572 @@
+
+
+duplicate definition - InvalidParameters()
+
+===== 1. technical committee motion, 4 of 7 (38 bytes, hash 0xaf8879f18e9fbde0efa72811097748e254823395a7ed591157d663931e5d5db9) =====
+0x1902102700527bc62ebfa11330a412b1577e3be0925dcaa7b55d9b8ebe0726f9a80833e0c988
+└── technicalCommittee.propose:
+    ├── threshold: 4
+    ├── proposal:
+    │   └── whitelist.whitelistCall:
+    │       └── call_hash: 0x527bc62ebfa11330a412b1577e3be0925dcaa7b55d9b8ebe0726f9a80833e0c9
+    └── length_bound: 34
+
+===== 2. preimage to note: whitelist.dispatchWhitelistedCallWithPreimage(the launch call) (7469 bytes, hash 0x54e6aad2913420de5d90bbf83ba07993596085950a409b5ae7fbd8464528add8) =====
+0x27030d028043032b0000003d450f0008028f0000002b000000de00000003de0000003d450f00330001b015000001284a75696365722042544305018b2bfadd18000000000000000000000001106a42544301120100010300507b64e0f1b2044be9971b… (full hex in whitelist.json)
+└── whitelist.dispatchWhitelistedCallWithPreimage:
+    └── call:
+        └── utility.batchAll:
+            └── calls:
+                [0]
+                    └── router.forceInsertRoute:
+                        ├── asset_pair:
+                        │   ├── assetIn: 43
+                        │   └── assetOut: 1,000,765
+                        └── new_route:
+                            [0]
+                                ├── pool:
+                                │   └── Stableswap: 143
+                                ├── assetIn: 43
+                                └── assetOut: 222
+                            [1]
+                                ├── pool: Omnipool
+                                ├── assetIn: 222
+                                └── assetOut: 1,000,765
+                [1]
+                    └── assetRegistry.register:
+                        ├── asset_id: 5,552
+                        ├── name: Juicer BTC
+                        ├── asset_type: Erc20
+                        ├── existential_deposit: 106,803,374,987
+                        ├── symbol: jBTC
+                        ├── decimals: 18
+                        ├── location:
+                        │   ├── parents: 0
+                        │   └── interior:
+                        │       └── X1:
+                        │           [0]
+                        │               └── AccountKey20:
+                        │                   └── key: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                        └── is_sufficient: true
+                [2]
+                    └── duster.whitelistAccount:
+                        └── account: 12ZuLmUX426iSyqoStdJxFwzPgExHv1N85mQdt9qB7FkD122 (jBTC vault)
+                [3]
+                    └── duster.whitelistAccount:
+                        └── account: 12ZuLmUdyEjxMamyVJcrjw6m5yyuZXDxjDXQqgNe5vJ8GDeD (jBTC Main ledger)
+                [4]
+                    └── duster.whitelistAccount:
+                        └── account: 12ZuLmUJZhqhx55Vw4TkraVtsuLe65Y148JriLC9LMvojw8i (jBTC yield accounting)
+                [5]
+                    └── dispatcher.dispatchAsTreasury:
+                        └── call:
+                            └── currencies.transfer:
+                                ├── dest: 12ZuLmUq65u1KyKWDQewpbHyWfx1V9Xj8iL6wzsvH5Dv2Fef (governance (AaveManager))
+                                ├── currency_id: 1,000,765
+                                └── amount: 101,069,033,749,870
+                [6]
+                    └── dispatcher.dispatchAsTreasury:
+                        └── call:
+                            └── currencies.transfer:
+                                ├── dest: 12ZuLmUq65u1KyKWDQewpbHyWfx1V9Xj8iL6wzsvH5Dv2Fef (governance (AaveManager))
+                                ├── currency_id: 222
+                                └── amount: 1,000,000,000,000,000,000,000
+                [7]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0xb94025f14fdc01f8e3b0c34311bcbae0febd1a4a (jsHOLLAR synthetic)
+                                ├── input:
+                                │   └── grantRole:
+                                │       ├── role: 0x9f2df0fed2c77648de5860a4cc508cd0818c85b8b8a1ab4ceeef8d981c8956a6 (MINTER_ROLE)
+                                │       └── account: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [8]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x2df1d70f413b5edd16bb794791117948a7436a45 (Juicer SubLoop)
+                                ├── input:
+                                │   └── registerVault:
+                                │       └── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [9]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── setMainDebt:
+                                │       └── buffer: 0x7301602Ac355C580fdFCa60acA59248EC37A19B0 (jBTC Main ledger)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [10]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── setFeeController:
+                                │       └── controller: 0x9e9e273Df28b4f54a4B7227517fE56D7FFa24843 (JuicerFeeController)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [11]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x9e9e273df28b4f54a4b7227517fe56d7ffa24843 (JuicerFeeController)
+                                ├── input:
+                                │   └── registerVault:
+                                │       ├── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                │       └── harvester: 0x91454e38b5eC11f3E9D6c23ca631e0F65388daF9 (Juicer Harvester)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [12]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x91454e38b5ec11f3e9d6c23ca631e0f65388daf9 (Juicer Harvester)
+                                ├── input:
+                                │   └── addVault:
+                                │       └── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [13]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── setCompoundSlippageBps:
+                                │       └── bps: 100
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [14]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── setWithdrawalDelay:
+                                │       └── delay: 604800
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [15]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── grantRole:
+                                │       ├── role: 0x55435dd261a4b9b3364963f7738a7a662ad9c84396d64be3365284bb7f0a5041 (GUARDIAN_ROLE)
+                                │       └── account: 0xAA7e0000000000000000000000000000000AA7E1 (TC emergency admin)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [16]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x09827297ed1298d25eb7f6493275dc2852fad4d8 (HydraAugustus adapter)
+                                ├── input:
+                                │   └── setAssetId:
+                                │       ├── token: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                │       └── id: 1000765
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [17]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configureBudget:
+                                │       ├── group: 0x38768ec7b16e7ed3655cd0d4ad3036b6b5999e09ee5b856e8b60e8c57dba61de
+                                │       ├── token: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                │       ├── capacity: 100000000000000000
+                                │       └── refill: 100000000000000
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [18]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configurePacing:
+                                │       ├── group: 0x38768ec7b16e7ed3655cd0d4ad3036b6b5999e09ee5b856e8b60e8c57dba61de
+                                │       └── interval: 60
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [19]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configureLimit:
+                                │       ├── consumer: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                │       ├── tokenIn: 0x000000000000000000000000000000010000002B (asset 43)
+                                │       ├── tokenOut: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                │       ├── group: 0x686c978cc0a35d0fd280b9ba80eddffeb2b1ac25b7c0c7a8632bedcdfb20a156
+                                │       ├── minimum: 10000
+                                │       └── maximum: 50000000
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [20]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configureLimit:
+                                │       ├── consumer: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                │       ├── tokenIn: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                │       ├── tokenOut: 0x531a654d1696ED52e7275A8cede955E82620f99a (HOLLAR)
+                                │       ├── group: 0x38768ec7b16e7ed3655cd0d4ad3036b6b5999e09ee5b856e8b60e8c57dba61de
+                                │       ├── minimum: 10000000000
+                                │       └── maximum: 1000000000000000
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [21]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configureLimit:
+                                │       ├── consumer: 0x7301602Ac355C580fdFCa60acA59248EC37A19B0 (jBTC Main ledger)
+                                │       ├── tokenIn: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                │       ├── tokenOut: 0x531a654d1696ED52e7275A8cede955E82620f99a (HOLLAR)
+                                │       ├── group: 0x38768ec7b16e7ed3655cd0d4ad3036b6b5999e09ee5b856e8b60e8c57dba61de
+                                │       ├── minimum: 10000000000
+                                │       └── maximum: 1000000000000000
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [22]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configurePrice:
+                                │       ├── key: 0xcd8f718e58879bbd5107aa7db3e1dead9cb6ef91d6b4de6adeb669fe0295519e
+                                │       ├── shortfallBps: 100
+                                │       └── safety: false
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [23]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configurePrice:
+                                │       ├── key: 0x20d1b176e688c04bf2801f2127dd987e876a2250837ce2d7763ed27ca3deb8e6
+                                │       ├── shortfallBps: 100
+                                │       └── safety: false
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [24]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configurePrice:
+                                │       ├── key: 0xe9e700d39a7b154bcb9d8224fcfd1d51c2625a766d232eb6ee054baffa05304c
+                                │       ├── shortfallBps: 100
+                                │       └── safety: false
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [25]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 (ExecutionController)
+                                ├── input:
+                                │   └── configureAction:
+                                │       ├── target: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                │       ├── selector: 0x7d7c2a1c
+                                │       └── enabled: true
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [26]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── setExecutionController:
+                                │       └── controller: 0x13DeB9ef055328Cf0DAf88d4E44160B4E4A398F0 (ExecutionController)
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [27]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── setDiscountController:
+                                │       └── controller: 0x6a00bd956908bcCDbaC3523f862740AE9dE38550 (JuicerDiscount)
+                                ├── value: 0
+                                ├── gas_limit: 700,000
+                                └── max_fee_per_gas: 600,000,000
+                [28]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x6a00bd956908bccdbac3523f862740ae9de38550 (JuicerDiscount)
+                                ├── input:
+                                │   └── registerVault:
+                                │       └── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                ├── value: 0
+                                ├── gas_limit: 700,000
+                                └── max_fee_per_gas: 600,000,000
+                [29]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── grantRole:
+                                │       ├── role: 0x9395afcd364ca36764eb365f778809bc090846bafac9c3eac9fc5f0579818159 (DEPOSIT_GUARDIAN_ROLE)
+                                │       └── account: 0xAF11238c61D8D3E98b6e5A10c227e77DfD0D9898
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [30]
+                    └── dispatcher.dispatchAsAaveManager:
+                        └── call:
+                            └── evm.call:
+                                ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                ├── input:
+                                │   └── grantRole:
+                                │       ├── role: 0x9395afcd364ca36764eb365f778809bc090846bafac9c3eac9fc5f0579818159 (DEPOSIT_GUARDIAN_ROLE)
+                                │       └── account: 0x8862A05A7d9aF0fdd7A0f8611c067E1f73921E8a
+                                ├── value: 0
+                                ├── gas_limit: 500,000
+                                └── max_fee_per_gas: 600,000,000
+                [31]
+                    └── scheduler.scheduleAfter:
+                        ├── after: 0
+                        ├── priority: 0
+                        └── call:
+                            └── utility.batchAll:
+                                └── calls:
+                                    [0]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x2df1d70f413b5edd16bb794791117948a7436a45 (Juicer SubLoop)
+                                                    ├── input:
+                                                    │   └── setRebalanceBand:
+                                                    │       ├── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       ├── targetGap: 500
+                                                    │       ├── releverGap: 1000
+                                                    │       └── deleverGap: 800
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [1]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x2df1d70f413b5edd16bb794791117948a7436a45 (Juicer SubLoop)
+                                                    ├── input:
+                                                    │   └── setExitHeadroom:
+                                                    │       ├── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       ├── enabled: true
+                                                    │       └── gapBps: 0
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [2]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x9e9e273df28b4f54a4b7227517fe56d7ffa24843 (JuicerFeeController)
+                                                    ├── input:
+                                                    │   └── setProtocolFeeBps:
+                                                    │       ├── vault: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       └── bps: 6900
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [3]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x531a654d1696ed52e7275a8cede955e82620f99a (HOLLAR)
+                                                    ├── input:
+                                                    │   └── approve:
+                                                    │       ├── spender: 0x7301602Ac355C580fdFCa60acA59248EC37A19B0 (jBTC Main ledger)
+                                                    │       └── amount: 1000000000000000000000
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [4]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x7301602ac355c580fdfca60aca59248ec37a19b0 (jBTC Main ledger)
+                                                    ├── input:
+                                                    │   └── fundReserve:
+                                                    │       └── amount: 1000000000000000000000
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [5]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                                    ├── input:
+                                                    │   └── approve:
+                                                    │       ├── spender: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       └── amount: 0
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [6]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                                    ├── input:
+                                                    │   └── approve:
+                                                    │       ├── spender: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       └── amount: 1069033749870
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [7]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                                    ├── input:
+                                                    │   └── fundRoundingReserve:
+                                                    │       └── assets: 1069033749870
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [8]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                                    ├── input:
+                                                    │   └── approve:
+                                                    │       ├── spender: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       └── amount: 0
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [9]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                                    ├── input:
+                                                    │   └── approve:
+                                                    │       ├── spender: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       └── amount: 100000000000000
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [10]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x507b64e0f1b2044be9971bb3112349f79e796ee9 (jBTC vault)
+                                                    ├── input:
+                                                    │   └── deposit:
+                                                    │       ├── assets: 100000000000000
+                                                    │       └── receiver: 0xAa7e0000000000000000000000000000000Aa7e0 (governance (AaveManager))
+                                                    ├── value: 0
+                                                    ├── gas_limit: 3,000,000
+                                                    └── max_fee_per_gas: 600,000,000
+                                    [11]
+                                        └── dispatcher.dispatchAsAaveManager:
+                                            └── call:
+                                                └── evm.call:
+                                                    ├── source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+                                                    ├── target: 0x00000000000000000000000000000001000f453d (asset 1000765)
+                                                    ├── input:
+                                                    │   └── approve:
+                                                    │       ├── spender: 0x507B64e0f1B2044be9971BB3112349F79e796ee9 (jBTC vault)
+                                                    │       └── amount: 0
+                                                    ├── value: 0
+                                                    ├── gas_limit: 500,000
+                                                    └── max_fee_per_gas: 600,000,000
+
+===== 3. referenda.submit on whitelisted_caller (46 bytes, hash 0x9882592a03dec02dfc4f207beb366e4d0afe4efe7ef79bed9b2b8c6d256ddbc7) =====
+0x250026000254e6aad2913420de5d90bbf83ba07993596085950a409b5ae7fbd8464528add82d1d00000101000000
+└── referenda.submit:
+    ├── proposal_origin:
+    │   └── Origins: WhitelistedCaller
+    ├── proposal:
+    │   └── Lookup:
+    │       ├── hash_: 0x54e6aad2913420de5d90bbf83ba07993596085950a409b5ae7fbd8464528add8
+    │       └── len: 7,469
+    └── enactment_moment:
+        └── After: 1
+
+===== 4. referenda.placeDecisionDeposit(<referendum index>): 50,000 HDX =====
