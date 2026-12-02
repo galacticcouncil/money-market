@@ -66,6 +66,10 @@ const failed=e=>{
  return /DispatchError/.test(data);
 };
 const eventsAt=async n=>(await (await api.at(await api.rpc.chain.getBlockHash(n))).query.system.events()).map(({event})=>event);
+// the vault a step exercises: the first JUICER_LAUNCH_VAULTS names, so a later vault's rehearsal never deposits into a
+// launched one (jETH sits at its cap)
+const pickVault=m=>{const keys=(process.env.JUICER_LAUNCH_VAULTS||'').split(',').map(k=>k.trim()).filter(Boolean);
+ const vault=m.vaults.find(x=>x.address&&(!keys.length||x.key===keys[0]));assert.ok(vault,`no deployed vault ${keys[0]} in the manifest`);return vault;};
 const newBlocks=async(count=1)=>{await send('dev_newBlock',[{count}]);return head();};
 // a call through the scheduler with the origin a referendum alarm or a motion would give it
 async function scheduled(call,origin){
@@ -186,7 +190,7 @@ async function firstRebalance(file){
 // a user, the keeper and the queue on the enacted launch
 async function smoke(file){
  const {artifact}=await import('./native-artifacts.mjs');
- const m=JSON.parse(readFileSync(file,'utf8')),vault=m.vaults.find(x=>x.address),A=m.addresses;
+ const m=JSON.parse(readFileSync(file,'utf8')),vault=pickVault(m),A=m.addresses;
  await send('dev_setBlockBuildMode',['Instant']);
  const s=report.smoke={vault:vault.address,steps:[]};save();
  const abi=[...artifact('CollateralVault').abi,...artifact('CompoundLogic').abi.filter(x=>x.type==='event')];
@@ -205,16 +209,22 @@ async function smoke(file){
   assert.equal(r.status,'success',`${label} reverted`);
   return logs;
  }
- // the discount deployed up front is the reviewed build, bound to the aToken the referendum's initReserves made
- const discount=artifact('JuicerDiscount').deployedBytecode;
- let live=(await pub.getBytecode({address:A.discount})).slice(2).toLowerCase(),want=discount.object.replace(/^0x/,'').toLowerCase();
- for(const refs of Object.values(discount.immutableReferences??{}))for(const {start,length}of refs){
-  const mask=x=>x.slice(0,start*2)+'0'.repeat(length*2)+x.slice((start+length)*2);live=mask(live);want=mask(want);
+ // the discount deployed up front is the reviewed build, bound to the aToken the referendum's initReserves made.
+ // an adopted one is the live chain's: launch-deploy.mjs held it to the code hash its own deploy recorded
+ const adopted=m.deployments.find(d=>d.address.toLowerCase()===A.discount.toLowerCase()&&d.adopted);
+ const code=await pub.getBytecode({address:A.discount});
+ if(adopted)assert.equal(v.keccak256(code),adopted.codeHash,'the adopted discount differs from the code its deploy recorded');
+ else{
+  const discount=artifact('JuicerDiscount').deployedBytecode;
+  let live=code.slice(2).toLowerCase(),want=discount.object.replace(/^0x/,'').toLowerCase();
+  for(const refs of Object.values(discount.immutableReferences??{}))for(const {start,length}of refs){
+   const mask=x=>x.slice(0,start*2)+'0'.repeat(length*2)+x.slice((start+length)*2);live=mask(live);want=mask(want);
+  }
+  assert.equal(live,want,'the created discount differs from its artifact');
  }
- assert.equal(live,want,'the created discount differs from its artifact');
  const listed=(await read(m.market.pool,v.parseAbi(['function getReserveData(address) view returns ((uint256 configuration,uint128 liquidityIndex,uint128 liquidityRate,uint128 borrowIndex,uint128 borrowRate,uint128 stableRate,uint40 updatedAt,uint16 id,address aToken,address stableDebt,address variableDebt,address strategy,uint128 accrued,uint128 unbacked,uint128 isolationDebt))']),'getReserveData',[A.synth])).aToken;
  const bound=await read(A.discount,v.parseAbi(['function aSynthetic() view returns (address)']),'aSynthetic');
- s.discount={address:A.discount,matchesArtifact:true,prediction:m.prediction,listedAToken:listed,boundAToken:bound};save();
+ s.discount={address:A.discount,...(adopted?{adopted:true,codeHash:adopted.codeHash}:{matchesArtifact:true}),prediction:m.prediction,listedAToken:listed,boundAToken:bound};save();
  assert.equal(listed.toLowerCase(),m.prediction.aSynthetic.toLowerCase(),'initReserves made another aToken than predicted');
  assert.equal(bound.toLowerCase(),listed.toLowerCase(),'the discount reads another aToken');
  const c=SMOKE[vault.assetId];
@@ -240,18 +250,8 @@ async function smoke(file){
  assert.ok(await read(A.subLoop,loopAbi,'hasRole',[keeperRole,keeper.address]),'the keeper lacks KEEPER_ROLE');
  const intent=await call(keeper,'keeper pokeBorrowQuoted: the entry intent goes to ICE',A.subLoop,loopAbi,'pokeBorrowQuoted',[0n]);
  s.intent=intent.map(e=>e.event);
- // fork only: aura rejects a 12 h timestamp jump, so this request skips the withdrawal delay, restored after
- const delay=Number(await read(vault.address,abi,'withdrawalDelay'));
- const delayData=d=>v.encodeFunctionData({abi,functionName:'setWithdrawalDelay',args:[d]});
- await asGov(delayData(0),'fork only: withdrawal delay 0');
- const exitShares=shares*3n/100n;
- const req=await call(user,'user requests 3% of the shares',vault.address,abi,'requestRedeem',[exitShares,user.address]);
- const id=req.find(e=>e.event==='RedeemRequested').args.requestId;s.requestId=id;
- const started=await call(keeper,'keeper starts the unwind',vault.address,abi,'startUnwinds',[1n]);
- const headroom=started.find(e=>e.event==='HeadroomExit');
- s.headroom=headroom?{kept:headroom.args.keptShares,unwound:headroom.args.unwoundShares,shortfall:headroom.args.shortfall}:null;
- assert.ok(headroom,'the exit did not take the headroom path');
- // settlement waits for the loop's in-flight intent. no solver runs on a fork, so once past its deadline the
+ // the loop refuses an unwind while an intent is in flight, and settlement waits for it too. no solver runs on a
+ // fork, so once past its deadline the
  // keeper's cleanup signer returns the input (intent.cleanupIntent), the loop pays the callback in WETH and reconciles
  const submitted=intent.find(e=>e.event==='IntentSubmitted').args,loopAccount=await account(A.subLoop);
  const ids=(await api.query.intent.accountIntents.keys(loopAccount)).map(k=>k.args[1].toString());
@@ -269,6 +269,17 @@ async function smoke(file){
   feeCurrency:(await api.query.multiTransactionPayment.accountCurrencyMap(loopAccount)).toJSON()};save();
  await call(keeper,'keeper reconciles the loop',A.subLoop,loopAbi,'reconcile',[]);
  assert.equal(Number((await read(A.subLoop,loopAbi,'pendingIntent'))[2]??1),0,'the intent is still pending');
+ // fork only: aura rejects a 12 h timestamp jump, so this request skips the withdrawal delay, restored after
+ const delay=Number(await read(vault.address,abi,'withdrawalDelay'));
+ const delayData=d=>v.encodeFunctionData({abi,functionName:'setWithdrawalDelay',args:[d]});
+ await asGov(delayData(0),'fork only: withdrawal delay 0');
+ const exitShares=shares*3n/100n;
+ const req=await call(user,'user requests 3% of the shares',vault.address,abi,'requestRedeem',[exitShares,user.address]);
+ const id=req.find(e=>e.event==='RedeemRequested').args.requestId;s.requestId=id;
+ const started=await call(keeper,'keeper starts the unwind',vault.address,abi,'startUnwinds',[1n]);
+ const headroom=started.find(e=>e.event==='HeadroomExit');
+ s.headroom=headroom?{kept:headroom.args.keptShares,unwound:headroom.args.unwoundShares,shortfall:headroom.args.shortfall}:null;
+ assert.ok(headroom,'the exit did not take the headroom path');
  await call(keeper,'keeper settles the queue',vault.address,abi,'pokeSettle',[]);
  // owner, shares, collateralOwed, debtShare, synthShare, repaid, collateralSettled, sharesBurned, active
  const r=await read(vault.address,abi,'redemptions',[id]);
@@ -296,7 +307,7 @@ async function smoke(file){
 async function committee(file){
  const {artifact}=await import('./native-artifacts.mjs');
  const {COMMITTEE}=await import('./launch-manifest.mjs');
- const m=JSON.parse(readFileSync(file,'utf8')),vault=m.vaults.find(x=>x.address),A=m.addresses;
+ const m=JSON.parse(readFileSync(file,'utf8')),vault=pickVault(m),A=m.addresses;
  assert.equal(m.committee.toLowerCase(),COMMITTEE.toLowerCase(),'the manifest names another committee');
  await send('dev_setBlockBuildMode',['Manual']);
  const members=(await api.query.technicalCommittee.members()).length,majority=Math.ceil(members/2);

@@ -1,7 +1,8 @@
 // Deployer-only Juicer launch. Deploys every contract with governance as admin from construction; its one
 // call after is handing the adapter (HydraAugustus owns itself to its creator) to governance. The wiring
 // is the one launch referendum (tasks/proposals/juicer.ts, which reads JUICER_MANIFEST). Resumes from the
-// manifest; rerun with JUICER_LAUNCH_VAULTS=TBTC to add a vault.
+// manifest; rerun with JUICER_LAUNCH_VAULTS=ETH,TBTC to add a vault. --adopt=<manifest> starts this chain's
+// manifest from a system another one recorded (a fork carrying a live deployment), checked against this chain's code.
 //   JUICER_ARTIFACT_DIR (reviewed london build), JUICER_ADAPTER_ARTIFACT (HydraAugustus), RPC (eth http), WS (default from RPC)
 //   mainnet: JUICER_DEPLOYER_KEY_FILE; --fork: a public dev key, local endpoints only
 import assert from 'node:assert/strict';
@@ -13,8 +14,8 @@ const require=createRequire(import.meta.url);
 const {ApiPromise,WsProvider}=require('@polkadot/api');
 const v=require('viem');
 const {privateKeyToAccount,mnemonicToAccount}=require('viem/accounts');
-const FILE=process.argv[2],fork=process.argv.includes('--fork');
-assert.ok(FILE&&!FILE.startsWith('--'),'usage: launch-deploy.mjs <manifest.json> [--fork]');
+const FILE=process.argv[2],fork=process.argv.includes('--fork'),ADOPT=process.argv.find(a=>a.startsWith('--adopt='))?.slice(8);
+assert.ok(FILE&&!FILE.startsWith('--'),'usage: launch-deploy.mjs <manifest.json> [--fork] [--adopt=<manifest>]');
 const RPC=process.env.RPC,WS=process.env.WS||RPC?.replace(/^http/,'ws');
 assert.ok(RPC,'set RPC to the eth rpc');
 if(fork)for(const url of [RPC,WS])assert.match(new URL(url).hostname,/^(127\.0\.0\.1|localhost)$/,'--fork deploys with a public dev key, to a local fork only');
@@ -30,11 +31,44 @@ try{
  const pub=v.createPublicClient({chain,transport:v.http(RPC,{timeout:180000}),pollingInterval:1000,cacheTime:0});
  const wallet=v.createWalletClient({account,chain,transport:v.http(RPC,{timeout:180000})});
  assert.equal(await pub.getChainId(),222222);
- const m=existsSync(FILE)?JSON.parse(readFileSync(FILE,'utf8')):{kind:'juicer-launch',chainId:222222,genesis,rpc:RPC,deployer:account.address,
+ // a live node maps each block to the eth rpc a moment after the substrate head, and on a fresh fork can trail it
+ // for seconds: nonces and code are read only once the mapping has caught up
+ const settled=async()=>{
+  const head=BigInt((await api.rpc.chain.getHeader()).number.toNumber());
+  for(let i=0;(await pub.getBlock({blockTag:'latest'})).number<head;i++){assert.ok(i<60,`the eth rpc trails the chain head ${head}`);await new Promise(x=>setTimeout(x,2000));}
+ };
+ await settled();
+ const fresh={kind:'juicer-launch',chainId:222222,genesis,rpc:RPC,deployer:account.address,
   governance:GOV,committee:COMMITTEE,startedBlock:(await api.rpc.chain.getHeader()).number.toNumber(),startNonce:await pub.getTransactionCount({address:account.address}),
   deployments:[],calls:[],addresses:{},vaults:[],checks:{}};
+ let m;
+ if(existsSync(FILE))m=JSON.parse(readFileSync(FILE,'utf8'));
+ else if(ADOPT){
+  // the adopted system is the one this chain carries: same governance, every recorded runtime present
+  const src=JSON.parse(readFileSync(ADOPT,'utf8'));
+  assert.equal(src.governance.toLowerCase(),GOV.toLowerCase(),'the adopted manifest has another governance');
+  assert.equal(src.committee.toLowerCase(),COMMITTEE.toLowerCase(),'the adopted manifest has another committee');
+  for(const d of src.deployments)assert.equal(v.keccak256(await pub.getBytecode({address:d.address})??'0x'),d.codeHash,`adopted ${d.label}: code differs on this chain`);
+  m={...fresh,adopted:{manifest:ADOPT,genesis:src.genesis,deployer:src.deployer,finishedBlock:src.finishedBlock},
+   deployments:src.deployments.map(d=>({...d,adopted:true})),calls:src.calls.map(c=>({...c,adopted:true})),
+   addresses:{...src.addresses},vaults:src.vaults.map(x=>({...x})),market:src.market,prediction:src.prediction,artifacts:src.artifacts};
+ }else m=fresh;
  assert.equal(m.genesis,genesis,'the manifest belongs to another chain');
  assert.equal(m.deployer.toLowerCase(),account.address.toLowerCase(),'the manifest belongs to another deployer');
+ // each run accounts for every nonce it uses; a gap before it (the deployer's other work) is reported, not hidden
+ // a manifest written before runs were recorded was one run: the launch
+ m.runs??=m.deployments.length&&!m.adopted?[{startNonce:m.startNonce,endNonce:m.startNonce+m.deployments.length+m.calls.length,startedBlock:m.startedBlock,
+  finishedBlock:m.finishedBlock,deployments:m.deployments.map(d=>d.label),calls:m.calls.map(c=>c.label)}]:[];
+ // a run that stopped early is resumed, and nothing may have been sent since what it recorded; a finished one
+ // is followed by a new run, after whatever else the deployer did in between
+ const nonce=await pub.getTransactionCount({address:account.address}),last=m.runs.at(-1);
+ let run;
+ if(last&&last.endNonce===undefined){
+  const recorded=last.startNonce+last.deployments.length+last.calls.length;
+  // one creation sent but not read back is recovered by deploy() from its address; anything more is unaccounted
+  assert.ok(nonce===recorded||nonce===recorded+1,`the deployer is at nonce ${nonce}, its unfinished run recorded up to ${recorded}: something was sent and not recorded`);
+  run=last;
+ }else{run={startNonce:nonce,startedBlock:(await api.rpc.chain.getHeader()).number.toNumber(),deployments:[],calls:[]};m.runs.push(run);}
  const save=()=>{m.artifacts={...m.artifacts,...artifactManifest};writeFileSync(FILE,json(m));};
  assert.ok((await api.query.evmAccounts.contractDeployer(account.address)).isSome,`${account.address} is not a whitelisted contract deployer`);
  const readSig=(address,signature,args=[])=>{const abi=v.parseAbi([signature]);return pub.readContract({address,abi,functionName:abi[0].name,args});};
@@ -68,18 +102,33 @@ try{
   assert.equal(r.status,'success',`${label} reverted`);
   return {r,hash,nonce,gas};
  }
+ // a live node's eth rpc can trail the receipt: the runtime is read until it shows
+ async function codeAt(address){
+  for(let i=0;;i++){const code=await pub.getBytecode({address});if(code&&code!=='0x')return code;if(i>=20)return code;await new Promise(x=>setTimeout(x,3000));}
+ }
  async function deploy(label,a,args=[]){
   const prev=m.deployments.find(d=>d.label===label);
   if(prev){assert.equal(v.keccak256(await pub.getBytecode({address:prev.address})),prev.codeHash,`${label}: code changed since recorded`);return prev.address;}
   const data=v.encodeDeployData({abi:a.abi,bytecode:hex(a.bytecode.object),args});
   assert.ok((data.length-2)/2<=49152,`${label}: initcode exceeds EIP-3860`);
+  // a creation this run sent but could not record (the run stopped reading it back) sits at its nonce's address;
+  // the artifact's exact runtime there is that creation, recorded without sending again
+  const recordedNonce=run.startNonce+run.deployments.length+run.calls.length;
+  await settled();
+  if(await pub.getTransactionCount({address:account.address})>recordedNonce){
+   const address=v.getContractAddress({from:account.address,nonce:BigInt(recordedNonce)}),code=await codeAt(address);
+   assert.ok(code&&code!=='0x'&&sameCode(a,code),`${label}: nonce ${recordedNonce} was used, and not for this creation`);
+   const rec={label,name:a.contractName,address,transactionHash:null,recovered:true,nonce:recordedNonce,codeHash:v.keccak256(code),runtimeBytes:(code.length-2)/2,matchesArtifact:true};
+   m.deployments.push(rec);run.deployments.push(label);save();console.log('RECOVERED',label,address,'at nonce',recordedNonce);
+   return address;
+  }
   const {r,hash,nonce,gas}=await send(label,undefined,data);
-  const code=await pub.getBytecode({address:r.contractAddress});
+  const code=await codeAt(r.contractAddress);
   assert.ok(code&&code!=='0x'&&(code.length-2)/2<=24576,`${label}: no code or over EIP-170`);
   const rec={label,name:a.contractName,address:r.contractAddress,transactionHash:hash,block:Number(r.blockNumber),nonce,gasUsed:r.gasUsed,gasLimit:gas,
    codeHash:v.keccak256(code),runtimeBytes:(code.length-2)/2,matchesArtifact:sameCode(a,code)};
   assert.ok(rec.matchesArtifact,`${label}: runtime differs from its artifact outside immutables`);
-  m.deployments.push(rec);save();console.log('DEPLOYED',label,rec.address,'gas',r.gasUsed.toString());
+  m.deployments.push(rec);run.deployments.push(label);save();console.log('DEPLOYED',label,rec.address,'gas',r.gasUsed.toString());
   return rec.address;
  }
  const A=m.addresses,art=name=>({...artifact(name),contractName:name});
@@ -116,7 +165,7 @@ try{
   const asset=token(p.assetId),aToken=(await reserve(asset)).aToken;
   assert.notEqual(aToken,v.zeroAddress,`${p.symbol}: collateral ${p.assetId} is not a money-market reserve`);
   const cap=BigInt(process.env[`JUICER_TVL_CAP_${p.key}`]??p.cap);
-  if(!row){row={key:p.key,name:p.name,symbol:p.symbol,assetId:p.assetId,asset,aToken,cap:cap.toString()};m.vaults.push(row);save();}
+  if(!row){row={key:p.key,name:p.name,symbol:p.symbol,assetId:p.assetId,shareAssetId:p.shareAssetId,asset,aToken,cap:cap.toString()};m.vaults.push(row);save();}
   const init=v.encodeFunctionData({abi:artifact('CollateralVault').abi,functionName:'initialize',
    args:[row.name,row.symbol,asset,POOL,A.subLoop,A.adapter,HOLLAR,A.synth,aToken,HOLLAR_DEBT,BigInt(row.cap),GOV]});
   row.address??=await deploy(`CollateralVault.${p.key}.proxy`,art('ERC1967Proxy'),[A.vaultImpl,init]);save();
@@ -129,7 +178,7 @@ try{
  const ownerOf=()=>readSig(A.adapter,'function owner() view returns (address)');
  if((await ownerOf()).toLowerCase()===account.address.toLowerCase()){
   const {r,hash}=await send('adapter.transferOwnership',A.adapter,v.encodeFunctionData({abi:adapterAbi,functionName:'transferOwnership',args:[GOV]}));
-  m.calls.push({label:'HydraAugustus.transferOwnership',to:A.adapter,args:[GOV],transactionHash:hash,block:Number(r.blockNumber)});save();
+  m.calls.push({label:'HydraAugustus.transferOwnership',to:A.adapter,args:[GOV],transactionHash:hash,block:Number(r.blockNumber)});run.calls.push('HydraAugustus.transferOwnership');save();
   console.log('ADAPTER HANDED OVER',hash);
  }
  const twoStep=has('acceptOwnership');
@@ -159,15 +208,26 @@ try{
   const data=v.encodeFunctionData({abi:artifact(name).abi,functionName:'initialize',args});
   await assert.rejects(pub.call({account:account.address,to:impl,data}),`the ${name} implementation can be initialized`);
  }
+ // a vault an earlier referendum opened is bound to its own ledger; every other one waits for its referendum unbound
+ const enacted=[];
  for(const x of vaults){
-  assert.equal((await readSig(x.address,'function mainDebt() view returns (address)')),v.zeroAddress,`${x.symbol}: Main ledger bound outside the referendum`);
+  const bound=await readSig(x.address,'function mainDebt() view returns (address)');
+  if(bound!==v.zeroAddress){
+   assert.ok(!run.deployments.includes(`CollateralVault.${x.key}.proxy`),`${x.symbol}: Main ledger bound outside the referendum`);
+   assert.equal(bound.toLowerCase(),x.mainDebt.toLowerCase(),`${x.symbol}: bound to another Main ledger`);
+   enacted.push(x.symbol);
+  }
   assert.equal((await readSig(x.mainDebt,'function vault() view returns (address)')).toLowerCase(),x.address.toLowerCase());
  }
- // every transaction the deployer sent created a contract, but the adapter's handover
- assert.equal(await pub.getTransactionCount({address:account.address}),m.startNonce+m.deployments.length+m.calls.length,'the deployer sent something unrecorded');
+ // every transaction the deployer sent in this run created a contract, but the adapter's handover
+ const end=run.startNonce+run.deployments.length+run.calls.length;
+ assert.equal(await pub.getTransactionCount({address:account.address}),end,'the deployer sent something unrecorded during this run');
+ run.endNonce=end;run.finishedBlock=(await api.rpc.chain.getHeader()).number.toNumber();
+ const gaps=m.runs.slice(1).map((x,i)=>x.startNonce>m.runs[i].endNonce?`${m.runs[i].endNonce}..${x.startNonce-1}`:null).filter(Boolean);
  m.checks={deployerHoldsNoRole:true,governanceAdmin:true,adapterToGovernance:A.adapterOwnership,proxiesHaveNoAdmin:true,implementationsSealed:true,
-  runtimesMatchArtifacts:m.deployments.every(d=>d.matchesArtifact),
-  transactions:`${m.deployments.length} creations and ${m.calls.map(c=>c.label).join(', ')||'no call'}, nonces ${m.startNonce}..${m.startNonce+m.deployments.length+m.calls.length-1}`};
- m.finishedBlock=(await api.rpc.chain.getHeader()).number.toNumber();save();
+  runtimesMatchArtifacts:m.deployments.every(d=>d.matchesArtifact),enactedVaults:enacted,
+  transactions:m.runs.map(x=>`${x.deployments.length} creations and ${x.calls.join(', ')||'no call'}, nonces ${x.startNonce}..${(x.endNonce??x.startNonce)-1}`).join('; ')
+   +(m.adopted?`; adopted ${m.deployments.filter(d=>d.adopted).length} contracts from ${m.adopted.deployer}`:'')+(gaps.length?`; the deployer's own nonces ${gaps.join(', ')} are outside this manifest`:'')};
+ m.finishedBlock=run.finishedBlock;save();
  console.log('LAUNCH DEPLOYED',FILE,JSON.stringify({...A,prediction:m.prediction}));
 }finally{await api.disconnect();}
