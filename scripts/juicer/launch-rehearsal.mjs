@@ -210,10 +210,11 @@ async function smoke(file){
   return logs;
  }
  // the discount deployed up front is the reviewed build, bound to the aToken the referendum's initReserves made.
- // an adopted one is the live chain's: launch-deploy.mjs held it to the code hash its own deploy recorded
- const adopted=m.deployments.find(d=>d.address.toLowerCase()===A.discount.toLowerCase()&&d.adopted);
+ // an adopted one, or one an earlier run deployed, is the live chain's: held to the code hash its deploy recorded
+ const recorded=m.deployments.find(d=>d.address.toLowerCase()===A.discount.toLowerCase());
+ const earlier=recorded&&(recorded.adopted||(m.runs??[]).slice(0,-1).some(r=>(r.deployments??[]).includes(recorded.label)));
  const code=await pub.getBytecode({address:A.discount});
- if(adopted)assert.equal(v.keccak256(code),adopted.codeHash,'the adopted discount differs from the code its deploy recorded');
+ if(earlier)assert.equal(v.keccak256(code),recorded.codeHash,'the live discount differs from the code its deploy recorded');
  else{
   const discount=artifact('JuicerDiscount').deployedBytecode;
   let live=code.slice(2).toLowerCase(),want=discount.object.replace(/^0x/,'').toLowerCase();
@@ -224,7 +225,7 @@ async function smoke(file){
  }
  const listed=(await read(m.market.pool,v.parseAbi(['function getReserveData(address) view returns ((uint256 configuration,uint128 liquidityIndex,uint128 liquidityRate,uint128 borrowIndex,uint128 borrowRate,uint128 stableRate,uint40 updatedAt,uint16 id,address aToken,address stableDebt,address variableDebt,address strategy,uint128 accrued,uint128 unbacked,uint128 isolationDebt))']),'getReserveData',[A.synth])).aToken;
  const bound=await read(A.discount,v.parseAbi(['function aSynthetic() view returns (address)']),'aSynthetic');
- s.discount={address:A.discount,...(adopted?{adopted:true,codeHash:adopted.codeHash}:{matchesArtifact:true}),prediction:m.prediction,listedAToken:listed,boundAToken:bound};save();
+ s.discount={address:A.discount,...(earlier?{recorded:true,adopted:!!recorded.adopted,codeHash:recorded.codeHash}:{matchesArtifact:true}),prediction:m.prediction,listedAToken:listed,boundAToken:bound};save();
  assert.equal(listed.toLowerCase(),m.prediction.aSynthetic.toLowerCase(),'initReserves made another aToken than predicted');
  assert.equal(bound.toLowerCase(),listed.toLowerCase(),'the discount reads another aToken');
  const c=SMOKE[vault.assetId];

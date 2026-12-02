@@ -43,7 +43,8 @@ Every call, decoded: [`juicer-vault/launch/jbtc/decoded.txt`](juicer-vault/launc
 
 | | |
 | --- | --- |
-| Mainnet fork at #17,680,569 (2 Dec) | the deploy with the real deployer key against a copy of the launch manifest, same addresses; the same launch call, byte for byte, through a TC whitelist motion and a WhitelistedCaller referendum: batch 0 24 EVM calls and 2 Treasury dispatches, batch 1 12 EVM calls, no failures; readiness 162/162 |
+| Mainnet fork at #17,690,464 (2 Dec, after the deploy) | the launch call re-planned on that state is byte for byte the submitted one. Through a TC whitelist motion and a WhitelistedCaller referendum: batch 0 24 EVM calls and 2 Treasury dispatches, batch 1 12 EVM calls, no failures; readiness 162/162. First rebalance: the 0.0001 tBTC bootstrap became 4.49 HOLLAR of Main debt. Smoke: a 0.01 tBTC deposit, the keeper's rebalance, an ICE entry intent, a 3 % withdrawal through headroom, two exact claims. Committee: a TC majority, 4 of 7. The PRIME → tBTC harvest route resolves (10 PRIME → 0.00017876 tBTC); on mainnet today the same sell fails with `omnipool.AssetNotFound` |
+| Mainnet fork at #17,680,569 (2 Dec, before the deploy) | the deploy with the real deployer key against a copy of the launch manifest, same addresses; the same launch call through the whitelist path, no failures; readiness 162/162 |
 | Mainnet fork at #17,465,784 (26 Nov) | the same launch with a test deployer, then the first rebalance, a 0.01 tBTC deposit levered through ICE, a headroom exit, exact claims, and the TC committee's pause powers |
 | Lark 0, fork of mainnet #17,500,106 (27 Nov) | through real governance (referendum 471): clean, readiness 162/162; mainnet's keeper build ran both vaults; eight depositors filled jBTC to 2.21 of its 2.22 tBTC over 10 h, all of it levered, no deficit stop |
 
