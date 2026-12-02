@@ -1,0 +1,387 @@
+{
+  "kind": "juicer-launch",
+  "chainId": 222222,
+  "genesis": "0xafdc188f45c71dacbaa0b62e16a91f726c7b8699a9748cdf715459de6b7f366d",
+  "rpc": "https://hdx.tarn.hydration.cloud",
+  "deployer": "0x71FeB8b2849101a6E62e3369eaAfDc6154CD0Bc0",
+  "governance": "0xAa7e0000000000000000000000000000000Aa7e0",
+  "committee": "0xAA7e0000000000000000000000000000000AA7E1",
+  "startedBlock": 16630298,
+  "startNonce": 851,
+  "deployments": [
+    {
+      "label": "HydraAugustus",
+      "name": "HydraAugustus",
+      "address": "0x09827297ed1298d25eb7f6493275dc2852fad4d8",
+      "transactionHash": "0x75fa55059acaa69b68cebaf4896fff80bf84db8de41f55333ce78167be64de1d",
+      "block": 16630299,
+      "nonce": 851,
+      "gasUsed": "1883802",
+      "gasLimit": "2152097",
+      "codeHash": "0xe919271c5e64381455344ce25acb283515bd954dbf7d56bebd2fe57d287e5189",
+      "runtimeBytes": 4919,
+      "matchesArtifact": true
+    },
+    {
+      "label": "CompoundLogic",
+      "name": "CompoundLogic",
+      "address": "0xda1c729f5988b3764abe74b41332b13df0f09e2f",
+      "transactionHash": "0x4902100e23b429cbf2e232e70aeaef7da30a9c0af33e71afefde2bf07e833852",
+      "block": 16630300,
+      "nonce": 852,
+      "gasUsed": "7404546",
+      "gasLimit": "8269266",
+      "codeHash": "0x57773ef76efb3fa079906484e7afaf09206ec658344297ef924f86ac49f17b99",
+      "runtimeBytes": 20119,
+      "matchesArtifact": true
+    },
+    {
+      "label": "CollateralVault",
+      "name": "CollateralVault",
+      "address": "0x713946f65e2537a1c35f852e1f85a68d5c0f93a9",
+      "transactionHash": "0xc8bb13dc1b56f1ce4a9b37e037dfda04e6be502f0b2799456f8171c41c315178",
+      "block": 16630301,
+      "nonce": 853,
+      "gasUsed": "9070578",
+      "gasLimit": "10232638",
+      "codeHash": "0xe82cf8b9dd2b0741880cda50cab8c9c68acc7adbdaeb2e05925c6c2ee4e0fb18",
+      "runtimeBytes": 24555,
+      "matchesArtifact": true
+    },
+    {
+      "label": "SyntheticToken",
+      "name": "SyntheticToken",
+      "address": "0xb94025f14fdc01f8e3b0c34311bcbae0febd1a4a",
+      "transactionHash": "0x3edd89ce545c2f058af9405ba48258b70cc295f61352ef031e507f7059455dd3",
+      "block": 16630302,
+      "nonce": 854,
+      "gasUsed": "1935042",
+      "gasLimit": "2210223",
+      "codeHash": "0x9282790817f16d9a83075f9260d8eb3dff016e1a51ff19ddf5831fba9e0feeb8",
+      "runtimeBytes": 4827,
+      "matchesArtifact": true
+    },
+    {
+      "label": "SubLoopLogic",
+      "name": "SubLoopLogic",
+      "address": "0xd5f73480bf41cce2b5eba7f21d967bd63595dff4",
+      "transactionHash": "0xf8e25edfdfe0369ae7d48f2319c7851927ff614078fbe8a9db9233512d947273",
+      "block": 16630303,
+      "nonce": 855,
+      "gasUsed": "8679324",
+      "gasLimit": "9970856",
+      "codeHash": "0xa6930430eea9be70778ba966556366d0ff0311705583638fd52aa746178d2242",
+      "runtimeBytes": 23602,
+      "matchesArtifact": true
+    },
+    {
+      "label": "SubLoop",
+      "name": "SubLoop",
+      "address": "0x71673f4a9ead0ecc4c5373914fad43b348563148",
+      "transactionHash": "0xa791e1a3a1eead7aba9039716a036b489324b237901ab426a0e77dc0e073be61",
+      "block": 16630304,
+      "nonce": 856,
+      "gasUsed": "8249640",
+      "gasLimit": "9447290",
+      "codeHash": "0x999b30a8502a97288c66a2584a59127ce67d9c8d59a8ac176bf269b7e458e43d",
+      "runtimeBytes": 22312,
+      "matchesArtifact": true
+    },
+    {
+      "label": "SubLoop.proxy",
+      "name": "ERC1967Proxy",
+      "address": "0x2df1d70f413b5edd16bb794791117948a7436a45",
+      "transactionHash": "0xe03570eb210be4ef54fa4bf0a95e86c859ee7bba5a6826349b699d51fda0faf2",
+      "block": 16630305,
+      "nonce": 857,
+      "gasUsed": "796782",
+      "gasLimit": "919009",
+      "codeHash": "0x15d26c118a52d627652d11b7ab44f7b4e2d996cbeef503c41a94ed0d5c1d4596",
+      "runtimeBytes": 209,
+      "matchesArtifact": true
+    },
+    {
+      "label": "Harvester",
+      "name": "Harvester",
+      "address": "0x91454e38b5ec11f3e9d6c23ca631e0f65388daf9",
+      "transactionHash": "0xeb4f0388931dccb3f7e386214fa08f13d7ab521ee3f26e346591a6d3f600107d",
+      "block": 16630306,
+      "nonce": 858,
+      "gasUsed": "3776388",
+      "gasLimit": "4178905",
+      "codeHash": "0x3f1e5494e32c524133f7e08302339e7aa86256c2ed7bdcd6d65ef082f3a1fff8",
+      "runtimeBytes": 9858,
+      "matchesArtifact": true
+    },
+    {
+      "label": "JuicerFeeController",
+      "name": "JuicerFeeController",
+      "address": "0x9e9e273df28b4f54a4b7227517fe56d7ffa24843",
+      "transactionHash": "0x9dcfeb3f563304325a0c69c3cdd46ec55df5faeca916281e1ff43ec248722998",
+      "block": 16630307,
+      "nonce": 859,
+      "gasUsed": "3447720",
+      "gasLimit": "3949845",
+      "codeHash": "0x50b4136f01c7a0eff995be3b255abc3feecc3a0b287c4c511fd06af2519630a5",
+      "runtimeBytes": 8960,
+      "matchesArtifact": true
+    },
+    {
+      "label": "ExecutionController",
+      "name": "ExecutionController",
+      "address": "0x13deb9ef055328cf0daf88d4e44160b4e4a398f0",
+      "transactionHash": "0xe3c8a88a94cf9bad13575e0f43b51402e0a59f8a95b9beb15968e1a833387a70",
+      "block": 16630308,
+      "nonce": 860,
+      "gasUsed": "5720214",
+      "gasLimit": "6297712",
+      "codeHash": "0x05bad8538c014ee010aa5c1f7de5546bd0bb9afd210f3b7441322808cffd9209",
+      "runtimeBytes": 15285,
+      "matchesArtifact": true
+    },
+    {
+      "label": "JuicerDiscount@97",
+      "name": "JuicerDiscount",
+      "address": "0x6a00bd956908bccdbac3523f862740ae9de38550",
+      "transactionHash": "0xc060e8b9744d2e17de14183d99868d6792c5944cfb1a6a106fed9948824c1ea2",
+      "block": 16630309,
+      "nonce": 861,
+      "gasUsed": "3405996",
+      "gasLimit": "3949845",
+      "codeHash": "0x8170451054631079b25d30ac230903057e2658ed83b34c8eab2a851430f61601",
+      "runtimeBytes": 8730,
+      "matchesArtifact": true
+    },
+    {
+      "label": "CollateralVault.ETH.proxy",
+      "name": "ERC1967Proxy",
+      "address": "0x98db179d65b8abc53946bd89b3433a4fd3bfb60c",
+      "transactionHash": "0xd51ef1b349d269fc0b34c850208576d7934be716fa2204e9c821a8e4ba50a884",
+      "block": 16630310,
+      "nonce": 862,
+      "gasUsed": "924150",
+      "gasLimit": "1063491",
+      "codeHash": "0x15d26c118a52d627652d11b7ab44f7b4e2d996cbeef503c41a94ed0d5c1d4596",
+      "runtimeBytes": 209,
+      "matchesArtifact": true
+    },
+    {
+      "label": "MainDebt.ETH",
+      "name": "JuicerMainDebt",
+      "address": "0x4b1f2fc264986a7d792af4c4fc1c878cb98f1518",
+      "transactionHash": "0xec01f724ce58f2b5e6335d0aeb36659aec190caeabc7a48319989221c93ab7df",
+      "block": 16630311,
+      "nonce": 863,
+      "gasUsed": "11950266",
+      "gasLimit": "13635818",
+      "codeHash": "0x58a938509e36616d8bfe11f4dc7b872a373550ea7fbcf1f1bd17e712e6755265",
+      "runtimeBytes": 18573,
+      "matchesArtifact": true
+    },
+    {
+      "label": "CollateralVault.TBTC.proxy",
+      "name": "ERC1967Proxy",
+      "address": "0x507b64e0f1b2044be9971bb3112349f79e796ee9",
+      "transactionHash": "0xf5628c8571633e55fc65b213ab6cb9bb07dc92d772347b4fd0d0339bc5e695fc",
+      "block": 17681010,
+      "nonce": 898,
+      "gasUsed": "924150",
+      "gasLimit": "1063491",
+      "codeHash": "0xdc441c6048d4620d7d54ef720628c15fa12f3f5caa72512addee32dfc53d22df",
+      "runtimeBytes": 209,
+      "matchesArtifact": true
+    },
+    {
+      "label": "MainDebt.TBTC",
+      "name": "JuicerMainDebt",
+      "address": "0x7301602ac355c580fdfca60aca59248ec37a19b0",
+      "transactionHash": "0xad13200d8d4892f1f43369196bb95bc0cd33b31534e14c20e985a1956849a2d8",
+      "block": 17681011,
+      "nonce": 899,
+      "gasUsed": "11950266",
+      "gasLimit": "13635818",
+      "codeHash": "0x4d82fc49e94745157ce41f519711a7fbcb4da344938428ac1b70b8edc2b9636f",
+      "runtimeBytes": 18573,
+      "matchesArtifact": true
+    }
+  ],
+  "calls": [
+    {
+      "label": "HydraAugustus.transferOwnership",
+      "to": "0x09827297ed1298d25eb7f6493275dc2852fad4d8",
+      "args": [
+        "0xAa7e0000000000000000000000000000000Aa7e0"
+      ],
+      "transactionHash": "0x5d5dd7fe29a63dfbda55787128911d8af02fd4ed5af2aadd5e07fb09d1033fca",
+      "block": 16630312
+    }
+  ],
+  "addresses": {
+    "adapter": "0x09827297ed1298d25eb7f6493275dc2852fad4d8",
+    "compoundLogic": "0xda1c729f5988b3764abe74b41332b13df0f09e2f",
+    "vaultImpl": "0x713946f65e2537a1c35f852e1f85a68d5c0f93a9",
+    "synth": "0xb94025f14fdc01f8e3b0c34311bcbae0febd1a4a",
+    "subLogic": "0xd5f73480bf41cce2b5eba7f21d967bd63595dff4",
+    "subImpl": "0x71673f4a9ead0ecc4c5373914fad43b348563148",
+    "subLoop": "0x2df1d70f413b5edd16bb794791117948a7436a45",
+    "harvester": "0x91454e38b5ec11f3e9d6c23ca631e0f65388daf9",
+    "fees": "0x9e9e273df28b4f54a4b7227517fe56d7ffa24843",
+    "controller": "0x13deb9ef055328cf0daf88d4e44160b4e4a398f0",
+    "discount": "0x6a00bd956908bccdbac3523f862740ae9de38550",
+    "adapterOwnership": "owned"
+  },
+  "vaults": [
+    {
+      "key": "ETH",
+      "name": "Juicer ETH",
+      "symbol": "jETH",
+      "assetId": 4200,
+      "asset": "0x0000000000000000000000000000000100001068",
+      "aToken": "0x8a598fE3E3A471ce865332E330d303502a0e2F52",
+      "cap": "44400000000000000000",
+      "address": "0x98db179d65b8abc53946bd89b3433a4fd3bfb60c",
+      "mainDebt": "0x4b1f2fc264986a7d792af4c4fc1c878cb98f1518",
+      "yieldAccounting": "0x3f4b16860C15a0Ea7596c0B4218f5E45A1a8e53D",
+      "rounding": {
+        "vault": "0x98db179d65b8abc53946bd89b3433a4fd3bfb60c",
+        "assetId": 4200,
+        "minimum": "3000",
+        "target": "1000010000"
+      }
+    },
+    {
+      "key": "TBTC",
+      "name": "Juicer BTC",
+      "symbol": "jBTC",
+      "assetId": 1000765,
+      "shareAssetId": 5552,
+      "asset": "0x00000000000000000000000000000001000f453d",
+      "aToken": "0x69003a65189f6Ed993D3bD3E2B74f1Db39F405ce",
+      "cap": "2220000000000000000",
+      "address": "0x507b64e0f1b2044be9971bb3112349f79e796ee9",
+      "mainDebt": "0x7301602ac355c580fdfca60aca59248ec37a19b0",
+      "yieldAccounting": "0x1228461466c730E7dd008e6f3Da9143fa4e73395",
+      "rounding": {
+        "vault": "0x507b64e0f1b2044be9971bb3112349f79e796ee9",
+        "assetId": 1000765,
+        "minimum": "213606750974",
+        "target": "1069033749870"
+      }
+    }
+  ],
+  "checks": {
+    "deployerHoldsNoRole": true,
+    "governanceAdmin": true,
+    "adapterToGovernance": "owned",
+    "proxiesHaveNoAdmin": true,
+    "implementationsSealed": true,
+    "runtimesMatchArtifacts": true,
+    "enactedVaults": [
+      "jETH"
+    ],
+    "transactions": "13 creations and HydraAugustus.transferOwnership, nonces 851..864; 2 creations and no call, nonces 898..899; the deployer's own nonces 865..897 are outside this manifest"
+  },
+  "market": {
+    "pool": "0x1b02E051683b5cfaC5929C25E84adb26ECf87B38",
+    "hollar": "0x531a654d1696ED52e7275A8cede955E82620f99a",
+    "hollarDebt": "0x342923782cCaEBf9c38DD9cb40436e82C42c73B5",
+    "prime": "0x000000000000000000000000000000010000002b",
+    "aPrime": "0x4C892a298A9C6b4cEd988b3D6E9CF93333aADcF7",
+    "treasury": "0xE52567fF06aCd6CBe7BA94dc777a3126e180B6d9",
+    "dispatch": "0x0000000000000000000000000000000000000401"
+  },
+  "artifacts": {
+    "HydraAugustus": {
+      "file": "hydra-augustus-london/HydraAugustus.sol/HydraAugustus.json",
+      "sha256": "13c641745b24369b9392e0ca96a2284bb44b70a074127301721567fea1dbbab0"
+    },
+    "CompoundLogic": {
+      "file": "juicer-vault/out-production/CompoundLogic.sol/CompoundLogic.json",
+      "sha256": "0eea87be7417087b5745d6a1edeca098bc2b63f059b9d4ea2ae545a24773db84"
+    },
+    "CollateralVault": {
+      "file": "juicer-vault/out-production/CollateralVault.sol/CollateralVault.json",
+      "sha256": "6533277d95ae383fb9bab0a38f8e5e13465942d338707a762be2eed9b19436a1"
+    },
+    "SyntheticToken": {
+      "file": "juicer-vault/out-production/SyntheticToken.sol/SyntheticToken.json",
+      "sha256": "b4d683b21475dd2b978f85b71cd24b94828956cf187fc5a55edb752c0f9f392c"
+    },
+    "SubLoopLogic": {
+      "file": "juicer-vault/out-production/SubLoopLogic.sol/SubLoopLogic.json",
+      "sha256": "7086a532daa82c93c846c66995cc5a3721c438a69c9d5094823d26472eb0d81a"
+    },
+    "SubLoop": {
+      "file": "juicer-vault/out-production/SubLoop.sol/SubLoop.json",
+      "sha256": "a53adac3831c4da4bda030827593f3cd754eabebde0ee793175b93e45346c746"
+    },
+    "ERC1967Proxy": {
+      "file": "juicer-vault/out-production/ERC1967Proxy.sol/ERC1967Proxy.json",
+      "sha256": "98039876ae77a99b14fb7dce061556a70f4c7f1727d77f79dfbdcbe63be1df95"
+    },
+    "Harvester": {
+      "file": "juicer-vault/out-production/Harvester.sol/Harvester.json",
+      "sha256": "711d8963bea6da456c482643808507b5415eab58eabf45dde88206745a703c59"
+    },
+    "JuicerFeeController": {
+      "file": "juicer-vault/out-production/JuicerFeeController.sol/JuicerFeeController.json",
+      "sha256": "e6864470e1bd8edd5744f9c1080bbef6e60677c0a12eb0012eebae556bd1de31"
+    },
+    "ExecutionController": {
+      "file": "juicer-vault/out-production/ExecutionController.sol/ExecutionController.json",
+      "sha256": "82a8bc02b84d28470fdd2f50301fd2662d50cee5c8d39c99856fb9377737cf54"
+    },
+    "JuicerDiscount": {
+      "file": "juicer-vault/out-production/JuicerDiscount.sol/JuicerDiscount.json",
+      "sha256": "c9976d0604cd120f685d9993bb25e3b30d027bd49cde6811d1fa7f0fc54137b2"
+    },
+    "JuicerMainDebt": {
+      "file": "juicer-vault/out-production/JuicerMainDebt.sol/JuicerMainDebt.json",
+      "sha256": "c021f4c6b9ac3f0ddaddcf2dfb28c344df181205658edf2396769cb9af360ecf"
+    }
+  },
+  "prediction": {
+    "creator": "0xE64C38E2Fa00DFe4F1d0B92f75B8E44eBDF292e4",
+    "nonce": 97,
+    "aSynthetic": "0x3A31FF0a1E07dA4158677cE861980cdf2e316b78",
+    "block": 16630308
+  },
+  "finishedBlock": 17681012,
+  "runs": [
+    {
+      "startNonce": 851,
+      "endNonce": 865,
+      "startedBlock": 16630298,
+      "finishedBlock": 16630314,
+      "deployments": [
+        "HydraAugustus",
+        "CompoundLogic",
+        "CollateralVault",
+        "SyntheticToken",
+        "SubLoopLogic",
+        "SubLoop",
+        "SubLoop.proxy",
+        "Harvester",
+        "JuicerFeeController",
+        "ExecutionController",
+        "JuicerDiscount@97",
+        "CollateralVault.ETH.proxy",
+        "MainDebt.ETH"
+      ],
+      "calls": [
+        "HydraAugustus.transferOwnership"
+      ]
+    },
+    {
+      "startNonce": 898,
+      "startedBlock": 17681009,
+      "deployments": [
+        "CollateralVault.TBTC.proxy",
+        "MainDebt.TBTC"
+      ],
+      "calls": [],
+      "endNonce": 900,
+      "finishedBlock": 17681012
+    }
+  ]
+}

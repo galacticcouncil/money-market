@@ -128,10 +128,17 @@ const ROLE = {
   VAULT: "VAULT_ROLE",
 };
 
-// the deployer-only deploy's manifest (scripts/juicer/launch-deploy.mjs) as defaults; set variables win
+// the deployer-only deploy's manifest (scripts/juicer/launch-deploy.mjs) as defaults; set variables win.
+// JUICER_PROPOSE_VAULTS (manifest keys, e.g. TBTC) narrows the referendum to the vaults a later run added
 function manifestEnv(m: any): Record<string, string> {
-  const a = m.addresses, vaults = m.vaults.filter((x: any) => x.address);
+  const pick = (process.env.JUICER_PROPOSE_VAULTS || "").split(",").map((k) => k.trim()).filter(Boolean);
+  const deployed = m.vaults.filter((x: any) => x.address);
+  for (const k of pick) if (!deployed.some((x: any) => x.key === k)) throw new Error(`JUICER_PROPOSE_VAULTS: the manifest has no deployed vault ${k}`);
+  const a = m.addresses, vaults = pick.length ? deployed.filter((x: any) => pick.includes(x.key)) : deployed;
+  // each share's asset id as the manifest pins it, only when every vault proposed has one: a gap would shift the rest
+  const shareIds = vaults.every((x: any) => x.shareAssetId) ? { JUICER_SHARE_ASSET_IDS: vaults.map((x: any) => x.shareAssetId).join(",") } : {};
   return {
+    ...shareIds,
     JUICER_SYNTH: a.synth, JUICER_SUBLOOP: a.subLoop, JUICER_HARVESTER: a.harvester, JUICER_VAULTS: vaults.map((x: any) => x.address).join(","),
     JUICER_MAIN_DEBTS: vaults.map((x: any) => x.mainDebt).join(","), JUICER_SWAPPER: a.adapter, JUICER_FEE_CONTROLLER: a.fees,
     JUICER_EXECUTION_CONTROLLER: a.controller, JUICER_DISCOUNT_CONTROLLER: a.discount,

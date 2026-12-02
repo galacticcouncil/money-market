@@ -11,11 +11,11 @@ export const token=id=>`0x${(0x100000000n+BigInt(id)).toString(16).padStart(40,'
 export const SYNTH=['Juicer Synthetic HOLLAR','jsHOLLAR'];
 // targetHf, deLeverTrigger; maxQuoteAge s, maxQuoteBlocks
 export const LOOP=[1050000000000000000n,1100000000000000000n],QUOTES=[60n,5n];
-// tvl caps in collateral base units; jETH launches on GIGAETH (pool 4200's share), jBTC can join a later
-// deployment with its own referendum
+// tvl caps in collateral base units; jETH launched on GIGAETH (pool 4200's share), jBTC joins it on tBTC
+// with its own deploy run and referendum. each share is registered at its own asset id, after the synthetic's
 export const VAULTS={
- ETH:{assetId:4200,name:'Juicer ETH',symbol:'jETH',cap:444n*10n**17n},
- TBTC:{assetId:1000765,name:'Juicer BTC',symbol:'jBTC',cap:1337n*10n**15n},
+ ETH:{assetId:4200,name:'Juicer ETH',symbol:'jETH',cap:444n*10n**17n,shareAssetId:5551},
+ TBTC:{assetId:1000765,name:'Juicer BTC',symbol:'jBTC',cap:222n*10n**16n,shareAssetId:5552},
 };
 export const ROLES=['DEFAULT_ADMIN_ROLE','ADMIN_ROLE','UPGRADER_ROLE','GUARDIAN_ROLE','MINTER_ROLE','VAULT_ROLE','KEEPER_ROLE','DEPOSIT_GUARDIAN_ROLE','RATE_ADMIN_ROLE'];
 // the vault's ED-relative rounding reserve, as the lark deployments size it
@@ -29,10 +29,13 @@ export function launchVaults(text='ETH'){
  return names.map(name=>{const p=VAULTS[name];if(!p)throw Error(`unknown vault ${name}`);return {key:name,...p};});
 }
 // verify-readiness.ts after enactment: the manifest's addresses and the plan's approved policy and values
-export function readinessEnv(m,plan,{slippagePpm,ws,rpc}){
- const a=m.addresses,vaults=m.vaults.filter(x=>x.address);
+// JUICER_PROPOSE_VAULTS (keys) checks only the vaults that plan opened, as juicer.ts proposed them
+export function readinessEnv(m,plan,{slippagePpm,ws,rpc,propose=process.env.JUICER_PROPOSE_VAULTS}){
+ const pick=(propose??'').split(',').map(k=>k.trim()).filter(Boolean);
+ const a=m.addresses,vaults=m.vaults.filter(x=>x.address&&(!pick.length||pick.includes(x.key)));
  return {
   WS_URL:ws,RPC_URL:rpc,JUICER_SYNTH:a.synth,JUICER_SUBLOOP:a.subLoop,JUICER_HARVESTER:a.harvester,JUICER_VAULTS:vaults.map(x=>x.address).join(','),
+  JUICER_LIVE_VAULTS:m.vaults.filter(x=>x.address&&!vaults.includes(x)).map(x=>x.address).join(','),
   JUICER_EXECUTION_CONTROLLER:a.controller,JUICER_EXECUTION_POLICY:JSON.stringify(plan.policy),JUICER_SWAPPER:a.adapter,
   JUICER_FEE_CONTROLLER:a.fees,JUICER_FEE_RECIPIENT:m.market.treasury,JUICER_DISCOUNT_CONTROLLER:a.discount,JUICER_DISCOUNT_COMMITTEE:m.committee,
   JUICER_GUARDIAN:m.committee,JUICER_SLIPPAGE_PPM:String(slippagePpm),JUICER_ROUNDING_RESERVES:JSON.stringify(vaults.map(x=>x.rounding)),
