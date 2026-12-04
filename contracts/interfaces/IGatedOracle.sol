@@ -6,9 +6,11 @@ interface IGatedOracle {
     error SourceUnavailable();
     error StaleSourceRound(uint256 updatedAt, uint256 sourceUpdatedAt);
     error FutureSourceRound(uint256 updatedAt, uint256 blockTimestamp);
+    error NotThresholdSetter();
 
     event SourceUpdated(address indexed previousSource, address indexed newSource);
     event Poked(uint80 indexed roundId, int256 price, uint256 sourceUpdatedAt);
+    event ThresholdAdminUpdated(address indexed previousAdmin, address indexed newAdmin);
 
     function source() external view returns (address);
 
@@ -23,4 +25,9 @@ interface IGatedOracle {
         returns (bool ok, int256 price, uint256 updatedAt, uint256 deviationBps);
 
     function setSource(address source_) external;
+
+    /// @notice May set `maxDiffBps` besides the owner; nothing else.
+    function thresholdAdmin() external view returns (address);
+
+    function setThresholdAdmin(address thresholdAdmin_) external;
 }

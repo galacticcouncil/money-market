@@ -1,16 +1,20 @@
 import { task } from "hardhat/config";
 import { BigNumber } from "ethers";
 import { POOL_ADMIN } from "../../helpers/constants";
+import { FORK } from "../../helpers/hardhat-config-helpers";
 
 // GatedOracles over the DIA feeds: poke() copies a DIA round only when it is newer and
 // within maxDiffBps of a 10-min EMA (USDT route), so the EMA can veto a DIA print but never
-// set the price. bands and anchors: docs/gated-oracles-hydration.md.
+// set the price. bands and anchors: docs/gated-oracles-hydration.md. owner = aave manager;
+// thresholdAdmin (maxDiffBps only) = TC emergency admin, via dispatcher.dispatchAsEmergencyAdmin.
 // precompile: 0x000001 | period (02 = 10 min) | 8 zero bytes (routed) | assetA | assetB
 
 const ema10 = (a: number, b: number) =>
   `0x00000102${"0".repeat(16)}${a.toString(16).padStart(8, "0")}${b
     .toString(16)
     .padStart(8, "0")}`;
+// runtime EmergencyAdminAccount (governance/mod.rs), EVM-truncated; MULTISIG_ADDRESS is not it
+const TC_EMERGENCY_ADMIN = "0xaa7e0000000000000000000000000000000aa7e1";
 const USDT = 10;
 const USDC = 22;
 const TBTC = 1000765;
@@ -20,7 +24,7 @@ type GatedSpec = {
   description: string;
   source: string; // DIA adapter the AaveOracle reads today
   check?: string; // EMA precompile
-  reference?: string; // no EMA: deploy a FixedPriceOracle at this price (8 dec) as the check
+  checkAdapter?: { assetToX: string; xToUSD: string }; // check = product of two EMAs
   maxDiffBps: number;
 };
 
@@ -82,13 +86,16 @@ export const GATED_ORACLES: GatedSpec[] = [
     check: ema10(USDT, 1000752),
     maxDiffBps: 500,
   },
-  // no EUR pair is tracked by the EMA oracle: governance-set reference, wide band
+  // EUR via 2-Pool-HEURC (10044): aEURC(1044) per share x share per HOLLAR(222), 10-min
   {
     name: "EUR",
     description: "EUR/USD",
     source: "0xaa47a5662269270D3DF33Ae08F806e383611575c",
-    reference: "108000000",
-    maxDiffBps: 1000,
+    checkAdapter: {
+      assetToX: "0x00000102737461626c6573770000273c00000414",
+      xToUSD: "0x00000102737461626c657377000000de0000273c",
+    },
+    maxDiffBps: 300,
   },
   {
     name: "HYPE",
@@ -172,8 +179,8 @@ export const GATED_ADAPTERS: AdapterSpec[] = [
 ];
 
 export const gatedDeploymentName = (name: string) => `${name}-GatedOracle`;
-export const referenceDeploymentName = (name: string) =>
-  `${name}-REF-FixedPriceOracle`;
+export const checkDeploymentName = (name: string) =>
+  `${name}-CHECK-USDOracleAdapter`;
 export const adapterDeploymentName = (name: string) =>
   `${name}-GATED-USDOracleAdapter`;
 
@@ -189,9 +196,9 @@ task(
   )
   .setAction(async ({ only }: { only?: string }, hre) => {
     const network = hre.network.name;
-    const owner = POOL_ADMIN[network];
-    if (!owner)
-      throw new Error(`No POOL_ADMIN configured for network ${network}`);
+    const owner = POOL_ADMIN[network] ?? POOL_ADMIN[FORK];
+    const thresholdAdmin = TC_EMERGENCY_ADMIN;
+    if (!owner) throw new Error(`No POOL_ADMIN for network ${network}`);
     const wanted = only
       ? new Set(only.split(",").map((s) => s.trim().toUpperCase()))
       : undefined;
@@ -199,23 +206,20 @@ task(
     const bn8 = (v: BigNumber) => (Number(v.toString()) / 1e8).toFixed(8);
 
     console.log(
-      `\nnetwork ${network} | owner (POOL_ADMIN) ${owner} | deployer ${deployer}\n`
+      `\nnetwork ${network} | owner (POOL_ADMIN) ${owner} | thresholdAdmin ${thresholdAdmin} | deployer ${deployer}\n`
     );
 
     for (const s of GATED_ORACLES.filter(
       (s) => !wanted || wanted.has(s.name)
     )) {
       let check = s.check;
-      if (s.reference) {
-        const ref = await hre.deployments.deploy(
-          referenceDeploymentName(s.name),
-          {
-            from: deployer,
-            contract: "FixedPriceOracle",
-            args: [BigNumber.from(s.reference), owner],
-            log: true,
-          }
-        );
+      if (s.checkAdapter) {
+        const ref = await hre.deployments.deploy(checkDeploymentName(s.name), {
+          from: deployer,
+          contract: "USDOracleAdapter",
+          args: [s.checkAdapter.assetToX, s.checkAdapter.xToUSD],
+          log: true,
+        });
         check = ref.address;
       }
       if (!check) throw new Error(`${s.name}: no check feed`);
@@ -223,19 +227,33 @@ task(
       const dep = await hre.deployments.deploy(gatedDeploymentName(s.name), {
         from: deployer,
         contract: "GatedOracle",
-        args: [s.description, 1, owner, s.source, check, s.maxDiffBps],
+        args: [
+          s.description,
+          1,
+          owner,
+          s.source,
+          check,
+          s.maxDiffBps,
+          thresholdAdmin,
+        ],
         log: true,
       });
       const oracle = await hre.ethers.getContractAt("GatedOracle", dep.address);
       const src = await hre.ethers.getContractAt(FEED_ABI, s.source);
-      const [answer, raw, [ok, checkPrice], ownerOnChain] = await Promise.all([
-        oracle.latestAnswer(),
-        src.latestAnswer(),
-        oracle.checkPrice(),
-        oracle.owner(),
-      ]);
+      const [answer, raw, [ok, checkPrice], ownerOnChain, adminOnChain] =
+        await Promise.all([
+          oracle.latestAnswer(),
+          src.latestAnswer(),
+          oracle.checkPrice(),
+          oracle.owner(),
+          oracle.thresholdAdmin(),
+        ]);
       if (ownerOnChain.toLowerCase() !== owner.toLowerCase())
         throw new Error(`${s.name}: owner ${ownerOnChain} != ${owner}`);
+      if (adminOnChain.toLowerCase() !== thresholdAdmin.toLowerCase())
+        throw new Error(
+          `${s.name}: thresholdAdmin ${adminOnChain} != ${thresholdAdmin}`
+        );
       const dev = ok ? (Number(answer) / Number(checkPrice) - 1) * 1e4 : NaN;
       console.log(
         `${s.name.padEnd(5)} GatedOracle ${dep.address} answer ${bn8(

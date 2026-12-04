@@ -11,7 +11,16 @@ has to agree with Hydration's own market before it is stored.
 - The check feed only vetoes. Every stored price is a DIA price (or an owner push), so a
   pool EMA can never author or drag the reported price, unlike `ClampedOracle`.
 - Fail-closed like `CheckedOracle`: no usable check price, no update. Owner (aave manager)
-  keeps `setPriceUnchecked`, `setCheckOracle`, `setMaxDiffBps`, `setSource`.
+  keeps `setPriceUnchecked`, `setCheckOracle`, `setMaxDiffBps`, `setSource`,
+  `setThresholdAdmin`.
+- `thresholdAdmin` = the TC emergency admin `0xaa7e0…0aa7e1` (runtime
+  `EmergencyAdminAccount`, via `dispatcher.dispatchAsEmergencyAdmin`, TC majority): may
+  set `maxDiffBps` (0–10000) and nothing else, so a band can be retuned without a
+  referendum.
+- No staleness cutoff: a round older than the last one copied (or future-dated) is
+  refused, but the stored price is served however old it is. A read-time max-age would
+  revert or zero the price, and with no AaveOracle fallback that blocks borrows,
+  withdrawals and liquidations on the asset and the 10044 peg (`MissingTargetPegOracle`).
 - Reads are a plain storage load, so a keeper has to poke:
   `scripts/gated-oracle-keeper/` (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included), which also logs every round the
   gate refuses — that log is the divergence alert.
@@ -28,13 +37,13 @@ has to agree with Hydration's own market before it is stored.
 | ETH/USD | `0x1AF5…594b` | USDT→ETH(34) | 500 |
 | PAXG/USD | `0x8fB6…c105` | USDT→PAXG(39) | 500 |
 | SOL/USD | `0x2FAA…0D2C` | USDT→SOL(1000752) | 500 |
-| EUR/USD | `0xaa47…575c` | `FixedPriceOracle` 1.08 ² | 1000 |
+| EUR/USD | `0xaa47…575c` | aEURC→HOLLAR via 2-Pool-HEURC ² | 300 |
 | HYPE/USD | `0xa2F5…17a7` | USDT→HYPE(1001355) | 500 |
 | ZEC/USD | `0xD76F…081c6e` | USDT→ZEC(1001357) | 500 |
 | NEAR/USD | `0x645b…843E` | USDT→NEAR(1001358) | 500 |
 
 ¹ asset 19 has no arbed pool on Hydration (trades ~−22 % vs DIA), so WBTC is checked against tBTC.
-² the EMA oracle tracks no EUR pair; the reference is owned by the aave manager and must be moved by governance if EUR/USD drifts towards the band edge.
+² 10-min stableswap EMAs aEURC(1044)/share(10044) × share/HOLLAR(222), multiplied by a `USDOracleAdapter` (`EUR-CHECK-USDOracleAdapter`); DIA vs this over the backtest: max 101 bps. Caveat: pool 10044 pegs aEURC to the EUR feed (`maxPegUpdate` 3333 perbill/block), so the reference partly echoes the feed it checks: a sudden bad print is refused, a compromised feed walking slowly is bounded only by the peg rate and arbitrage.
 
 Consumers moved by `tasks/proposals/dia-gated-oracles.ts` (Root, one batch):
 

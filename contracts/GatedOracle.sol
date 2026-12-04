@@ -10,10 +10,12 @@ import {AggregatorV3Interface} from "./dependencies/chainlink/AggregatorV3Interf
 /// newer than the last one copied and within `maxDiffBps` of the check feed,
 /// and reverts otherwise, leaving the stored price as it was. The check feed
 /// can only veto a round, so every stored price is a source price (or an owner
-/// push via the inherited `setPrice` / `setPriceUnchecked`).
+/// push via the inherited `setPrice` / `setPriceUnchecked`). `thresholdAdmin`
+/// can retune `maxDiffBps` without a full governance cycle and nothing else.
 contract GatedOracle is CheckedOracle, IGatedOracle {
     address public override source;
     uint256 public override sourceUpdatedAt;
+    address public override thresholdAdmin;
 
     constructor(
         string memory description_,
@@ -21,7 +23,8 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
         address initialOwner,
         address source_,
         address checkOracle_,
-        uint256 maxDiffBps_
+        uint256 maxDiffBps_,
+        address thresholdAdmin_
     )
         CheckedOracle(
             description_,
@@ -37,6 +40,7 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
         (, sourceUpdatedAt) = _sourceRound(source_);
 
         emit SourceUpdated(address(0), source_);
+        _setThresholdAdmin(thresholdAdmin_);
     }
 
     // ---------------------------------------------------------------------
@@ -116,9 +120,26 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
         sourceUpdatedAt = 0;
     }
 
+    function setMaxDiffBps(uint256 maxDiffBps_) external override {
+        if (msg.sender != owner() && msg.sender != thresholdAdmin)
+            revert NotThresholdSetter();
+        _setMaxDiffBps(maxDiffBps_);
+    }
+
+    function setThresholdAdmin(
+        address thresholdAdmin_
+    ) external override onlyOwner {
+        _setThresholdAdmin(thresholdAdmin_);
+    }
+
     // ---------------------------------------------------------------------
     // internals
     // ---------------------------------------------------------------------
+
+    function _setThresholdAdmin(address thresholdAdmin_) internal {
+        emit ThresholdAdminUpdated(thresholdAdmin, thresholdAdmin_);
+        thresholdAdmin = thresholdAdmin_;
+    }
 
     function _initialPrice(address source_) private view returns (int256 price) {
         (price, ) = _validateSource(source_);

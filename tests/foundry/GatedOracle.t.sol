@@ -19,6 +19,7 @@ contract GatedOracleTest is Test {
     address owner = address(0xA11CE);
     address keeper = address(0xB0B);
     address stranger = address(0xDEAD);
+    address tc = address(0xAA7E1);
 
     int256 constant P = 2_000e8;
     uint256 constant BAND = 500;
@@ -33,7 +34,7 @@ contract GatedOracleTest is Test {
     }
 
     function _deploy(address checkFeed, uint256 band) internal returns (GatedOracle) {
-        return new GatedOracle("TEST/USD", 1, owner, address(src), checkFeed, band);
+        return new GatedOracle("TEST/USD", 1, owner, address(src), checkFeed, band, tc);
     }
 
     /// @dev the source publishes a new round `dt` seconds after its last one.
@@ -59,11 +60,12 @@ contract GatedOracleTest is Test {
         assertEq(oracle.checkOracle(), address(check));
         assertEq(oracle.maxDiffBps(), BAND);
         assertEq(oracle.owner(), owner);
+        assertEq(oracle.thresholdAdmin(), tc);
     }
 
     function testConstructorRejectsZeroSource() public {
         vm.expectRevert(IGatedOracle.InvalidSource.selector);
-        new GatedOracle("TEST/USD", 1, owner, address(0), address(check), BAND);
+        new GatedOracle("TEST/USD", 1, owner, address(0), address(check), BAND, tc);
     }
 
     function testConstructorRejectsSourceDecimals() public {
@@ -302,6 +304,82 @@ contract GatedOracleTest is Test {
         vm.prank(stranger);
         vm.expectRevert("Ownable: caller is not the owner");
         oracle.setSource(address(src));
+    }
+
+    // ---------------------------------------------------------------------
+    // threshold admin
+    // ---------------------------------------------------------------------
+
+    function testThresholdAdminWidensBand() public {
+        _round(_bps(P, 700), 60);
+        vm.expectRevert();
+        oracle.poke();
+
+        vm.expectEmit(false, false, false, true, address(oracle));
+        emit ICheckedOracle.MaxDiffBpsUpdated(800);
+        vm.prank(tc);
+        oracle.setMaxDiffBps(800);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 700));
+    }
+
+    function testThresholdAdminTightensBand() public {
+        vm.prank(tc);
+        oracle.setMaxDiffBps(100);
+        _round(_bps(P, 200), 60);
+        vm.expectRevert();
+        oracle.poke();
+    }
+
+    function testOwnerStillSetsBand() public {
+        vm.prank(owner);
+        oracle.setMaxDiffBps(50);
+        assertEq(oracle.maxDiffBps(), 50);
+    }
+
+    function testThresholdAdminBoundedByMaxBps() public {
+        vm.prank(tc);
+        vm.expectRevert(ICheckedOracle.InvalidBps.selector);
+        oracle.setMaxDiffBps(10_001);
+    }
+
+    function testStrangerCannotSetBand() public {
+        vm.prank(stranger);
+        vm.expectRevert(IGatedOracle.NotThresholdSetter.selector);
+        oracle.setMaxDiffBps(9_000);
+        assertEq(oracle.maxDiffBps(), BAND);
+    }
+
+    function testThresholdAdminHasNoOtherPowers() public {
+        vm.startPrank(tc);
+        vm.expectRevert("Ownable: caller is not the owner");
+        oracle.setCheckOracle(address(0));
+        vm.expectRevert("Ownable: caller is not the owner");
+        oracle.setSource(address(src));
+        vm.expectRevert("Ownable: caller is not the owner");
+        oracle.setPriceUnchecked(P * 2);
+        vm.expectRevert("Ownable: caller is not the owner");
+        oracle.setPusher(tc);
+        vm.expectRevert("Ownable: caller is not the owner");
+        oracle.setThresholdAdmin(stranger);
+        vm.expectRevert(ICheckedOracle.NotPriceSetter.selector);
+        oracle.setPrice(P);
+        vm.stopPrank();
+    }
+
+    function testOwnerRotatesThresholdAdmin() public {
+        vm.expectEmit(true, true, false, false, address(oracle));
+        emit IGatedOracle.ThresholdAdminUpdated(tc, stranger);
+        vm.prank(owner);
+        oracle.setThresholdAdmin(stranger);
+
+        vm.prank(tc);
+        vm.expectRevert(IGatedOracle.NotThresholdSetter.selector);
+        oracle.setMaxDiffBps(100);
+
+        vm.prank(stranger);
+        oracle.setMaxDiffBps(100);
+        assertEq(oracle.maxDiffBps(), 100);
     }
 
     // ---------------------------------------------------------------------

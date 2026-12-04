@@ -158,7 +158,7 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
         _setCheckOracle(checkOracle_);
     }
 
-    function setMaxDiffBps(uint256 maxDiffBps_) external override onlyOwner {
+    function setMaxDiffBps(uint256 maxDiffBps_) external virtual override onlyOwner {
         _setMaxDiffBps(maxDiffBps_);
     }
 
