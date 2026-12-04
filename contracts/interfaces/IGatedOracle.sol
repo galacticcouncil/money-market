@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0
+pragma solidity ^0.8.10;
+
+interface IGatedOracle {
+    error InvalidSource();
+    error SourceUnavailable();
+    error StaleSourceRound(uint256 updatedAt, uint256 sourceUpdatedAt);
+    error FutureSourceRound(uint256 updatedAt, uint256 blockTimestamp);
+
+    event SourceUpdated(address indexed previousSource, address indexed newSource);
+    event Poked(uint80 indexed roundId, int256 price, uint256 sourceUpdatedAt);
+
+    function source() external view returns (address);
+
+    /// @notice `updatedAt` of the last source round copied by `poke`.
+    function sourceUpdatedAt() external view returns (uint256);
+
+    function poke() external returns (int256 price);
+
+    function previewPoke()
+        external
+        view
+        returns (bool ok, int256 price, uint256 updatedAt, uint256 deviationBps);
+
+    function setSource(address source_) external;
+}

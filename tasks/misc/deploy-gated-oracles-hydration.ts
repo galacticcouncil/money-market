@@ -1,0 +1,270 @@
+import { task } from "hardhat/config";
+import { BigNumber } from "ethers";
+import { POOL_ADMIN } from "../../helpers/constants";
+
+// GatedOracles over the DIA feeds: poke() copies a DIA round only when it is newer and
+// within maxDiffBps of a 10-min EMA (USDT route), so the EMA can veto a DIA print but never
+// set the price. bands and anchors: docs/gated-oracles-hydration.md.
+// precompile: 0x000001 | period (02 = 10 min) | 8 zero bytes (routed) | assetA | assetB
+
+const ema10 = (a: number, b: number) =>
+  `0x00000102${"0".repeat(16)}${a.toString(16).padStart(8, "0")}${b
+    .toString(16)
+    .padStart(8, "0")}`;
+const USDT = 10;
+const USDC = 22;
+const TBTC = 1000765;
+
+type GatedSpec = {
+  name: string;
+  description: string;
+  source: string; // DIA adapter the AaveOracle reads today
+  check?: string; // EMA precompile
+  reference?: string; // no EMA: deploy a FixedPriceOracle at this price (8 dec) as the check
+  maxDiffBps: number;
+};
+
+export const GATED_ORACLES: GatedSpec[] = [
+  {
+    name: "USDC",
+    description: "USDC/USD",
+    source: "0x17711BE5D63B2Fe8A2C379725DE720773158b954",
+    check: ema10(USDT, USDC),
+    maxDiffBps: 300,
+  },
+  {
+    name: "USDT",
+    description: "USDT/USD",
+    source: "0x8b0DDfB8F56690eAde9ECa23a7d90E153C268d5B",
+    check: ema10(USDC, USDT),
+    maxDiffBps: 300,
+  },
+  // asset 19 has no arbed pool (trades ~-22% vs DIA): checked against tBTC
+  {
+    name: "WBTC",
+    description: "WBTC/USD",
+    source: "0xeDD9A7C47A9F91a0F2db93978A88844167B4a04f",
+    check: ema10(USDT, TBTC),
+    maxDiffBps: 500,
+  },
+  {
+    name: "DOT",
+    description: "DOT/USD",
+    source: "0xFBCa0A6dC5B74C042DF23025D99ef0F1fcAC6702",
+    check: ema10(USDT, 5),
+    maxDiffBps: 500,
+  },
+  {
+    name: "TBTC",
+    description: "tBTC/USD",
+    source: "0xe5AcDfB0d5EC5cE34F7448B41ef4a97c4e83D9c1",
+    check: ema10(USDT, TBTC),
+    maxDiffBps: 500,
+  },
+  {
+    name: "ETH",
+    description: "ETH/USD",
+    source: "0x1AF549Fe19A9B73D094173C41e18BF7F357F594b",
+    check: ema10(USDT, 34),
+    maxDiffBps: 500,
+  },
+  {
+    name: "PAXG",
+    description: "PAXG/USD",
+    source: "0x8fB61B8E81C2f17695F14A136C98b0C4013bc105",
+    check: ema10(USDT, 39),
+    maxDiffBps: 500,
+  },
+  {
+    name: "SOL",
+    description: "SOL/USD",
+    source: "0x2FAA73BCC0115b9F67d2f36E53738B7FF95f0D2C",
+    check: ema10(USDT, 1000752),
+    maxDiffBps: 500,
+  },
+  // no EUR pair is tracked by the EMA oracle: governance-set reference, wide band
+  {
+    name: "EUR",
+    description: "EUR/USD",
+    source: "0xaa47a5662269270D3DF33Ae08F806e383611575c",
+    reference: "108000000",
+    maxDiffBps: 1000,
+  },
+  {
+    name: "HYPE",
+    description: "HYPE/USD",
+    source: "0xa2F5bb6B23F7Cdf1a04f50103796D1b305ec17a7",
+    check: ema10(USDT, 1001355),
+    maxDiffBps: 500,
+  },
+  {
+    name: "ZEC",
+    description: "ZEC/USD",
+    source: "0xD76F6E296e34Ad163439d16731800C3E2C081c6e",
+    check: ema10(USDT, 1001357),
+    maxDiffBps: 500,
+  },
+  {
+    name: "NEAR",
+    description: "NEAR/USD",
+    source: "0x645ba3e65038A7785b1b7D0A67cb90fe8211843E",
+    check: ema10(USDT, 1001358),
+    maxDiffBps: 500,
+  },
+];
+
+type AdapterSpec = {
+  name: string;
+  replaces: string; // live AaveOracle source, same assetToX leg over the raw DIA feed
+  assetToX: string;
+  gated: string; // GATED_ORACLES name used as xToUSD
+};
+
+export const GATED_ADAPTERS: AdapterSpec[] = [
+  {
+    name: "VDOT",
+    replaces: "0x2fFa376E0a84606e4Ccb3738071312A34Cebad6C",
+    assetToX: "0x00000102626966726f73746f000000050000000f",
+    gated: "DOT",
+  },
+  {
+    name: "2-POOL-GDOT",
+    replaces: "0xedbD21F476039C6019d2EC3e97f949af98a5c121",
+    assetToX: "0x00000102737461626c657377000003e9000002b2",
+    gated: "DOT",
+  },
+  {
+    name: "2-POOL-GETH",
+    replaces: "0x32CC29cA6924B16077056A7B049663AF153D9E90",
+    assetToX: "0x00000102737461626c657377000003ef00001068",
+    gated: "ETH",
+  },
+  {
+    name: "3-POOL",
+    replaces: "0xFbD6F083b9e8683fe62B21cF5849f362238610AF",
+    assetToX: "0x00000102737461626c657377000003ea00000067",
+    gated: "USDT",
+  },
+  {
+    name: "2-POOL-GSOL",
+    replaces: "0xCD3648A48378cBDa915f6be0A30073b76593Ed9A",
+    assetToX: "0x00000102737461626c657377000003f100015f91",
+    gated: "SOL",
+  },
+  {
+    name: "2-POOL-HEURC",
+    replaces: "0x71691b7EE575a2842b242cE8E0AEcdB0e031B725",
+    assetToX: "0x00000102737461626c657377000004140000273c",
+    gated: "EUR",
+  },
+  {
+    name: "WSTETH",
+    replaces: "0x78F2cE6E1359bFbcaCD1874c20486C9D7aa4022a",
+    assetToX: "0xBE6B91cCb5b41e68426Dcb584830A360093c2775",
+    gated: "ETH",
+  },
+  {
+    name: "JITOSOL",
+    replaces: "0x2A8A9111ba47105db0609FB161628350fE4aB8A2",
+    assetToX: "0x64b7BbAC63E5aDcA0ec35C4AEBf9937Fc1d79C1D",
+    gated: "SOL",
+  },
+];
+
+export const gatedDeploymentName = (name: string) => `${name}-GatedOracle`;
+export const referenceDeploymentName = (name: string) =>
+  `${name}-REF-FixedPriceOracle`;
+export const adapterDeploymentName = (name: string) =>
+  `${name}-GATED-USDOracleAdapter`;
+
+const FEED_ABI = ["function latestAnswer() view returns (int256)"];
+
+task(
+  `deploy-gated-oracles-hydration`,
+  `Deploys GatedOracles over the DIA feeds and USDOracleAdapters that read them, with pinned params`
+)
+  .addOptionalParam(
+    "only",
+    "Comma-separated subset of GatedOracle / adapter names"
+  )
+  .setAction(async ({ only }: { only?: string }, hre) => {
+    const network = hre.network.name;
+    const owner = POOL_ADMIN[network];
+    if (!owner)
+      throw new Error(`No POOL_ADMIN configured for network ${network}`);
+    const wanted = only
+      ? new Set(only.split(",").map((s) => s.trim().toUpperCase()))
+      : undefined;
+    const { deployer } = await hre.getNamedAccounts();
+    const bn8 = (v: BigNumber) => (Number(v.toString()) / 1e8).toFixed(8);
+
+    console.log(
+      `\nnetwork ${network} | owner (POOL_ADMIN) ${owner} | deployer ${deployer}\n`
+    );
+
+    for (const s of GATED_ORACLES.filter(
+      (s) => !wanted || wanted.has(s.name)
+    )) {
+      let check = s.check;
+      if (s.reference) {
+        const ref = await hre.deployments.deploy(
+          referenceDeploymentName(s.name),
+          {
+            from: deployer,
+            contract: "FixedPriceOracle",
+            args: [BigNumber.from(s.reference), owner],
+            log: true,
+          }
+        );
+        check = ref.address;
+      }
+      if (!check) throw new Error(`${s.name}: no check feed`);
+
+      const dep = await hre.deployments.deploy(gatedDeploymentName(s.name), {
+        from: deployer,
+        contract: "GatedOracle",
+        args: [s.description, 1, owner, s.source, check, s.maxDiffBps],
+        log: true,
+      });
+      const oracle = await hre.ethers.getContractAt("GatedOracle", dep.address);
+      const src = await hre.ethers.getContractAt(FEED_ABI, s.source);
+      const [answer, raw, [ok, checkPrice], ownerOnChain] = await Promise.all([
+        oracle.latestAnswer(),
+        src.latestAnswer(),
+        oracle.checkPrice(),
+        oracle.owner(),
+      ]);
+      if (ownerOnChain.toLowerCase() !== owner.toLowerCase())
+        throw new Error(`${s.name}: owner ${ownerOnChain} != ${owner}`);
+      const dev = ok ? (Number(answer) / Number(checkPrice) - 1) * 1e4 : NaN;
+      console.log(
+        `${s.name.padEnd(5)} GatedOracle ${dep.address} answer ${bn8(
+          answer
+        )} (DIA ${bn8(raw)}) check ${ok ? bn8(checkPrice) : "UNAVAILABLE"} ${
+          ok ? `${dev >= 0 ? "+" : ""}${dev.toFixed(0)} bps` : ""
+        } band ${s.maxDiffBps}`
+      );
+    }
+
+    for (const a of GATED_ADAPTERS.filter(
+      (a) => !wanted || wanted.has(a.name)
+    )) {
+      const gated = await hre.deployments.get(gatedDeploymentName(a.gated));
+      const dep = await hre.deployments.deploy(adapterDeploymentName(a.name), {
+        from: deployer,
+        contract: "USDOracleAdapter",
+        args: [a.assetToX, gated.address],
+        log: true,
+      });
+      const [now, old] = await Promise.all([
+        (await hre.ethers.getContractAt(FEED_ABI, dep.address)).latestAnswer(),
+        (await hre.ethers.getContractAt(FEED_ABI, a.replaces)).latestAnswer(),
+      ]);
+      const dev = (Number(now) / Number(old) - 1) * 1e4;
+      console.log(
+        `${a.name.padEnd(12)} USDOracleAdapter ${dep.address} answer ${bn8(
+          now
+        )} vs live ${bn8(old)} (${dev >= 0 ? "+" : ""}${dev.toFixed(1)} bps)`
+      );
+    }
+  });

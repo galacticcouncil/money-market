@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.13;
+
+import "forge-std/Test.sol";
+
+import {GatedOracle} from "../../contracts/GatedOracle.sol";
+import {IGatedOracle} from "../../contracts/interfaces/IGatedOracle.sol";
+import {ICheckedOracle} from "../../contracts/interfaces/ICheckedOracle.sol";
+
+import {MockHydraChainlinkOracle} from "./mocks/MockHydraChainlinkOracle.sol";
+import {RevertingHydraChainlinkOracle} from "./mocks/RevertingHydraChainlinkOracle.sol";
+import {MockRoundSource} from "./mocks/MockRoundSource.sol";
+
+contract GatedOracleTest is Test {
+    MockHydraChainlinkOracle check;
+    MockRoundSource src;
+    GatedOracle oracle;
+
+    address owner = address(0xA11CE);
+    address keeper = address(0xB0B);
+    address stranger = address(0xDEAD);
+
+    int256 constant P = 2_000e8;
+    uint256 constant BAND = 500;
+
+    function setUp() public {
+        vm.warp(1_000_000);
+        check = new MockHydraChainlinkOracle();
+        check.pushAnswer(P);
+        src = new MockRoundSource();
+        src.set(P, block.timestamp - 60);
+        oracle = _deploy(address(check), BAND);
+    }
+
+    function _deploy(address checkFeed, uint256 band) internal returns (GatedOracle) {
+        return new GatedOracle("TEST/USD", 1, owner, address(src), checkFeed, band);
+    }
+
+    /// @dev the source publishes a new round `dt` seconds after its last one.
+    function _round(int256 price, uint256 dt) internal {
+        uint256 t = src.updatedAt() + dt;
+        if (t > block.timestamp) vm.warp(t);
+        src.set(price, t);
+    }
+
+    function _bps(int256 base, int256 bps) internal pure returns (int256) {
+        return (base * (10_000 + bps)) / 10_000;
+    }
+
+    // ---------------------------------------------------------------------
+    // construction
+    // ---------------------------------------------------------------------
+
+    function testConstructorCopiesSourceRound() public view {
+        assertEq(oracle.latestAnswer(), P);
+        assertEq(oracle.source(), address(src));
+        assertEq(oracle.sourceUpdatedAt(), src.updatedAt());
+        assertEq(oracle.pusher(), address(0));
+        assertEq(oracle.checkOracle(), address(check));
+        assertEq(oracle.maxDiffBps(), BAND);
+        assertEq(oracle.owner(), owner);
+    }
+
+    function testConstructorRejectsZeroSource() public {
+        vm.expectRevert(IGatedOracle.InvalidSource.selector);
+        new GatedOracle("TEST/USD", 1, owner, address(0), address(check), BAND);
+    }
+
+    function testConstructorRejectsSourceDecimals() public {
+        src.setDecimals(18);
+        vm.expectRevert(IGatedOracle.InvalidSource.selector);
+        _deploy(address(check), BAND);
+    }
+
+    function testConstructorRejectsDeadSource() public {
+        src.setBroken(true);
+        vm.expectRevert(IGatedOracle.SourceUnavailable.selector);
+        _deploy(address(check), BAND);
+    }
+
+    function testConstructorRejectsNonPositiveSource() public {
+        src.set(0, block.timestamp);
+        vm.expectRevert(IGatedOracle.SourceUnavailable.selector);
+        _deploy(address(check), BAND);
+    }
+
+    // ---------------------------------------------------------------------
+    // poke
+    // ---------------------------------------------------------------------
+
+    function testAnyoneCanPokeNewerRoundInBand() public {
+        int256 next = _bps(P, 300);
+        _round(next, 120);
+
+        vm.expectEmit(true, false, false, true, address(oracle));
+        emit IGatedOracle.Poked(2, next, src.updatedAt());
+        vm.prank(stranger);
+        assertEq(oracle.poke(), next);
+
+        assertEq(oracle.latestAnswer(), next);
+        assertEq(oracle.latestRound(), 2);
+        assertEq(oracle.sourceUpdatedAt(), src.updatedAt());
+        assertEq(oracle.latestTimestamp(), block.timestamp);
+    }
+
+    function testSameRoundCannotBePokedTwice() public {
+        _round(_bps(P, 100), 120);
+        oracle.poke();
+
+        uint256 t = src.updatedAt();
+        vm.expectRevert(abi.encodeWithSelector(IGatedOracle.StaleSourceRound.selector, t, t));
+        oracle.poke();
+    }
+
+    function testInitialRoundIsNotNewer() public {
+        uint256 t = src.updatedAt();
+        vm.expectRevert(abi.encodeWithSelector(IGatedOracle.StaleSourceRound.selector, t, t));
+        oracle.poke();
+    }
+
+    function testOlderRoundRejected() public {
+        uint256 t = src.updatedAt();
+        src.set(_bps(P, 100), t - 1);
+        vm.expectRevert(abi.encodeWithSelector(IGatedOracle.StaleSourceRound.selector, t - 1, t));
+        oracle.poke();
+    }
+
+    function testFutureRoundRejected() public {
+        uint256 future = block.timestamp + 1;
+        src.set(_bps(P, 100), future);
+        vm.expectRevert(
+            abi.encodeWithSelector(IGatedOracle.FutureSourceRound.selector, future, block.timestamp)
+        );
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), P);
+    }
+
+    function testFarFutureRoundCannotLockOutHonestRounds() public {
+        src.set(P, type(uint128).max);
+        vm.expectRevert();
+        oracle.poke();
+
+        _round(_bps(P, 50), 0);
+        src.set(_bps(P, 50), block.timestamp);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 50));
+    }
+
+    function testAboveBandRejectedAndPriceHeld() public {
+        int256 bad = _bps(P, 501);
+        _round(bad, 120);
+        vm.expectRevert(
+            abi.encodeWithSelector(ICheckedOracle.PriceDeviationTooLarge.selector, bad, P, 501, BAND)
+        );
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), P);
+        assertEq(oracle.latestRound(), 1);
+    }
+
+    function testBelowBandRejectedAndPriceHeld() public {
+        int256 bad = _bps(P, -501);
+        _round(bad, 120);
+        vm.expectRevert(
+            abi.encodeWithSelector(ICheckedOracle.PriceDeviationTooLarge.selector, bad, P, 501, BAND)
+        );
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), P);
+    }
+
+    function testBandEdgesAccepted() public {
+        _round(_bps(P, 500), 60);
+        oracle.poke();
+        _round(_bps(P, -500), 60);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, -500));
+    }
+
+    function testAbsurdPriceRejected() public {
+        _round(2_000_000_000e8, 60);
+        vm.expectRevert();
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), P);
+    }
+
+    function testLaterRoundAcceptedAfterRejectedOne() public {
+        _round(_bps(P, 900), 60);
+        vm.expectRevert();
+        oracle.poke();
+
+        _round(_bps(P, 200), 60);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 200));
+        assertEq(oracle.sourceUpdatedAt(), src.updatedAt());
+    }
+
+    function testCheckFeedFollowingTheMarketUnfreezes() public {
+        int256 moved = _bps(P, -1_200);
+        _round(moved, 60);
+        vm.expectRevert();
+        oracle.poke();
+
+        check.pushAnswer(_bps(P, -1_000));
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), moved);
+    }
+
+    function testDeadCheckFeedBlocksPoke() public {
+        vm.etch(address(check), address(new RevertingHydraChainlinkOracle()).code);
+        _round(_bps(P, 100), 60);
+        vm.expectRevert(ICheckedOracle.CheckPriceUnavailable.selector);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), P);
+    }
+
+    function testDeadSourceBlocksPoke() public {
+        src.setBroken(true);
+        vm.expectRevert(IGatedOracle.SourceUnavailable.selector);
+        oracle.poke();
+    }
+
+    function testNonPositiveSourceBlocksPoke() public {
+        _round(-1, 60);
+        vm.expectRevert(IGatedOracle.SourceUnavailable.selector);
+        oracle.poke();
+        _round(0, 60);
+        vm.expectRevert(IGatedOracle.SourceUnavailable.selector);
+        oracle.poke();
+    }
+
+    function testUncheckedModeMirrorsNewerRounds() public {
+        oracle = _deploy(address(0), BAND);
+        _round(P * 3, 60);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), P * 3);
+
+        vm.expectRevert();
+        oracle.poke();
+    }
+
+    // ---------------------------------------------------------------------
+    // owner paths
+    // ---------------------------------------------------------------------
+
+    function testNoPusherByDefault() public {
+        vm.prank(keeper);
+        vm.expectRevert(ICheckedOracle.NotPriceSetter.selector);
+        oracle.setPrice(P);
+    }
+
+    function testOwnerSetPriceIsChecked() public {
+        vm.prank(owner);
+        vm.expectRevert();
+        oracle.setPrice(_bps(P, 600));
+
+        vm.prank(owner);
+        oracle.setPrice(_bps(P, 100));
+        assertEq(oracle.latestAnswer(), _bps(P, 100));
+    }
+
+    function testOwnerUncheckedPushThenPokeOverrides() public {
+        vm.prank(owner);
+        oracle.setPriceUnchecked(P * 2);
+        assertEq(oracle.latestAnswer(), P * 2);
+
+        _round(_bps(P, 100), 60);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 100));
+    }
+
+    function testSetSourceResetsBaseline() public {
+        MockRoundSource other = new MockRoundSource();
+        other.set(_bps(P, 100), block.timestamp - 3_600);
+
+        vm.expectEmit(true, true, false, false, address(oracle));
+        emit IGatedOracle.SourceUpdated(address(src), address(other));
+        vm.prank(owner);
+        oracle.setSource(address(other));
+
+        assertEq(oracle.source(), address(other));
+        assertEq(oracle.sourceUpdatedAt(), 0);
+        assertEq(oracle.latestAnswer(), P);
+
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 100));
+        assertEq(oracle.sourceUpdatedAt(), other.updatedAt());
+    }
+
+    function testSetSourceValidates() public {
+        MockRoundSource other = new MockRoundSource();
+        other.set(P, block.timestamp);
+        other.setDecimals(6);
+        vm.prank(owner);
+        vm.expectRevert(IGatedOracle.InvalidSource.selector);
+        oracle.setSource(address(other));
+
+        vm.prank(owner);
+        vm.expectRevert(IGatedOracle.InvalidSource.selector);
+        oracle.setSource(address(0));
+    }
+
+    function testOnlyOwnerSetsSource() public {
+        vm.prank(stranger);
+        vm.expectRevert("Ownable: caller is not the owner");
+        oracle.setSource(address(src));
+    }
+
+    // ---------------------------------------------------------------------
+    // previewPoke
+    // ---------------------------------------------------------------------
+
+    function testPreviewPoke() public {
+        (bool ok, int256 price, uint256 updatedAt, uint256 dev) = oracle.previewPoke();
+        assertFalse(ok);
+        assertEq(price, P);
+        assertEq(updatedAt, src.updatedAt());
+        assertEq(dev, 0);
+
+        _round(_bps(P, 300), 60);
+        (ok, , , dev) = oracle.previewPoke();
+        assertTrue(ok);
+        assertEq(dev, 300);
+
+        _round(_bps(P, 700), 60);
+        (ok, , , dev) = oracle.previewPoke();
+        assertFalse(ok);
+        assertEq(dev, 700);
+    }
+
+    function testPreviewPokeDeadFeeds() public {
+        _round(_bps(P, 100), 60);
+        vm.etch(address(check), address(new RevertingHydraChainlinkOracle()).code);
+        (bool ok, , , ) = oracle.previewPoke();
+        assertFalse(ok);
+
+        src.setBroken(true);
+        (ok, , , ) = oracle.previewPoke();
+        assertFalse(ok);
+    }
+
+    // ---------------------------------------------------------------------
+    // fuzz
+    // ---------------------------------------------------------------------
+
+    function testFuzzPreviewMatchesPoke(int256 price, uint32 dt, int256 checkPrice) public {
+        price = bound(price, 1, 1e30);
+        checkPrice = bound(checkPrice, 1, 1e30);
+        check.pushAnswer(checkPrice);
+        uint256 t = src.updatedAt() + dt;
+        vm.warp(t > block.timestamp ? t : block.timestamp);
+        src.set(price, src.updatedAt() + dt);
+
+        (bool ok, , , ) = oracle.previewPoke();
+        try oracle.poke() returns (int256 stored) {
+            assertTrue(ok);
+            assertEq(stored, price);
+            assertEq(oracle.latestAnswer(), price);
+        } catch {
+            assertFalse(ok);
+            assertEq(oracle.latestAnswer(), P);
+        }
+    }
+
+    function testFuzzSourceCannotLeaveBand(int256 price) public {
+        price = bound(price, 1, type(int128).max);
+        _round(price, 60);
+        try oracle.poke() {} catch {}
+
+        int256 stored = oracle.latestAnswer();
+        uint256 diff = uint256(stored > P ? stored - P : P - stored);
+        assertLe(diff * 10_000, BAND * uint256(P));
+    }
+}
