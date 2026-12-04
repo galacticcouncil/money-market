@@ -13,7 +13,7 @@ has to agree with Hydration's own market before it is stored.
 - Fail-closed like `CheckedOracle`: no usable check price, no update. Owner (aave manager)
   keeps `setPriceUnchecked`, `setCheckOracle`, `setMaxDiffBps`, `setSource`.
 - Reads are a plain storage load, so a keeper has to poke:
-  `scripts/gated-oracle-keeper.mjs` (`KEY_FILE`, `RPC`), which also logs every round the
+  `scripts/gated-oracle-keeper/` (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included), which also logs every round the
   gate refuses — that log is the divergence alert.
 
 ## Feeds (pinned in `tasks/misc/deploy-gated-oracles-hydration.ts`)

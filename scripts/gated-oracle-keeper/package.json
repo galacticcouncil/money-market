@@ -1,0 +1,8 @@
+{
+  "name": "gated-oracle-keeper",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ethers": "5.7.2"
+  }
+}
