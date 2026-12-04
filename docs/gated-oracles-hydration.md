@@ -5,6 +5,8 @@ Every DIA price the money market reads goes through a `GatedOracle`
 instead of a pusher. Today a DIA print reaches `AaveOracle` unbounded; with the gate it
 has to agree with Hydration's own market before it is stored.
 
+- Deployment reads one DIA round and checks its timestamp and price against the configured
+  band before publishing round 1. With checking disabled, the timestamp check still applies.
 - `poke()` (permissionless) copies the DIA adapter's latest round if it is newer than the
   last one copied, not in the future, and within `maxDiffBps` of the check feed.
   Otherwise it reverts and the last accepted price stays.
@@ -27,20 +29,27 @@ has to agree with Hydration's own market before it is stored.
 
 ## Feeds (pinned in `tasks/misc/deploy-gated-oracles-hydration.ts`)
 
-| Gated | DIA adapter | Check feed (10-min EMA, routed) | Band |
+| Gated | DIA adapter | Check feed (10-min EMA) | Band (bps) |
 |---|---|---|---|
-| USDC/USD | `0x1771…b954` | USDT(10)→USDC(22) | 300 |
-| USDT/USD | `0x8b0D…268d5B` | USDC(22)→USDT(10) | 300 |
-| WBTC/USD | `0xeDD9…a04f` | USDT→tBTC(1000765) ¹ | 500 |
-| DOT/USD | `0xFBCa…6702` | USDT→DOT(5) | 500 |
-| tBTC/USD | `0xe5Ac…D9c1` | USDT→tBTC | 500 |
-| ETH/USD | `0x1AF5…594b` | USDT→ETH(34) | 500 |
-| PAXG/USD | `0x8fB6…c105` | USDT→PAXG(39) | 500 |
-| SOL/USD | `0x2FAA…0D2C` | USDT→SOL(1000752) | 500 |
+| USDT/USD | `0x8b0D…268d5B` | USDC per USDT | 300 |
+| USDC/USD | `0x1771…b954` | USDT per USDC × gated USDT/USD | 300 |
+| WBTC/USD | `0xeDD9…a04f` | USDT per tBTC × gated USDT/USD ¹ | 500 |
+| DOT/USD | `0xFBCa…6702` | USDT per DOT × gated USDT/USD | 600 |
+| tBTC/USD | `0xe5Ac…D9c1` | USDT per tBTC × gated USDT/USD | 500 |
+| ETH/USD | `0x1AF5…594b` | USDT per ETH × gated USDT/USD | 500 |
+| PAXG/USD | `0x8fB6…c105` | USDT per PAXG × gated USDT/USD | 500 |
+| SOL/USD | `0x2FAA…0D2C` | USDT per SOL × gated USDT/USD | 500 |
 | EUR/USD | `0xaa47…575c` | aEURC→HOLLAR via 2-Pool-HEURC ² | 300 |
-| HYPE/USD | `0xa2F5…17a7` | USDT→HYPE(1001355) | 500 |
-| ZEC/USD | `0xD76F…081c6e` | USDT→ZEC(1001357) | 500 |
-| NEAR/USD | `0x645b…843E` | USDT→NEAR(1001358) | 500 |
+| HYPE/USD | `0xa2F5…17a7` | USDT per HYPE × gated USDT/USD | 500 |
+| ZEC/USD | `0xD76F…081c6e` | USDT per ZEC × gated USDT/USD | 500 |
+| NEAR/USD | `0x645b…843E` | USDT per NEAR × gated USDT/USD | 500 |
+
+The USDT gate validates DIA's USDT/USD price against the USDC-per-USDT pool EMA,
+using USDC at dollar parity as its reference. Each USDT-denominated check multiplies its
+pool EMA by the last accepted USDT/USD price and divides by `1e8`. For example, 100 USDT
+per asset at $0.94 per USDT gives a $94 check. WBTC and tBTC share one check adapter.
+A USDC depeg can delay acceptance of new USDT prices. While the quote is held, all ten
+dependent checks use its last accepted value.
 
 ¹ asset 19 has no arbed pool on Hydration (trades ~−22 % vs DIA), so WBTC is checked against tBTC.
 ² 10-min stableswap EMAs aEURC(1044)/share(10044) × share/HOLLAR(222), multiplied by a `USDOracleAdapter` (`EUR-CHECK-USDOracleAdapter`); DIA vs this over the backtest: max 101 bps. Caveat: pool 10044 pegs aEURC to the EUR feed (`maxPegUpdate` 3333 perbill/block), so the reference partly echoes the feed it checks: a sudden bad print is refused, a compromised feed walking slowly is bounded only by the peg rate and arbitrage.
@@ -57,35 +66,72 @@ Consumers moved by `tasks/proposals/dia-gated-oracles.ts` (Root, one batch):
 
 ## Anchor and band
 
-Backtest: DIA adapter vs EMA precompile read at the same block, every 2,000 blocks from
-2026-09-28 to 2026-12-04 (1,301 samples) and every 150 blocks for the last 7 days (1,801
-samples), excluding 3 Dec 06:07–23:22 UTC when DIA wrote nothing. Absolute
-deviation, bps:
+### DOT publication replay
 
-| | 10-min EMA max (60 d / 7 d) | day EMA max (60 d) | 10-min rejects at band |
-|---|---|---|---|
-| USDC / USDT | 42 / 35, 90 / 25 | 47, 82 | 0 |
-| WBTC (tBTC check) | 164 / 316 | 710 | 0 |
-| DOT | 416 / 347 | 1047 | 0 |
-| tBTC | 334 / 303 | 727 | 0 |
-| ETH | 162 / 430 | 713 | 0 |
-| PAXG | 166 / 136 | 376 | 0 |
-| SOL | 192 / 434 | 696 | 0 |
-| HYPE / ZEC / NEAR | 278 / 200 / 234 | 1417 / 1474 / 1152 | 0 |
+From Hydration blocks 15,146,139 through 17,746,139 (28 Sep–4 Dec 2026), the DIA adapters
+exposed 2,948 new DOT/USD rounds and 73 new USDT/USD rounds. The replay decodes `OracleUpdate` logs,
+verifies each observable round against its DIA adapter and reads the pool EMA at the same
+block. It seeds USDT from the preceding block and applies the 300 bps USDT gate before
+using a quote. All 73 USDT updates passed.
 
-- **10-min, not day.** The window includes ETH 2,414 → 1,601. The day EMA lags a fast
-  market by 7–15 %, so a day-anchored gate would either freeze prices for hours in every
-  sell-off or need a band so wide that a bad DIA print could still move a price 15 %.
-- **A cheaper anchor is acceptable here** because the anchor cannot author a price: moving
-  the 10-min EMA only freezes the stored price, and only while the pool is held off
-  against arbitrage. A bad DIA print has to land within 5 % of the pool to get through.
-- **Routes.** USDT routes, not HOLLAR: the HOLLAR→SOL route reads ~−23 %, HOLLAR adds its
-  own wobble, and USDT↔USDC cross-checks the stables against each other.
+For 2,849 DOT publications the source timestamp was ahead of the block clock by up to
+11 seconds. The second row evaluates the same source round when its timestamp first became
+eligible, using the EMA and accepted USDT/USD quote at that block. Actual keeper timing can
+change the result.
+
+| Observation | DOT rounds | Maximum deviation | Outside 500 bps | Outside 600 bps |
+|---|---:|---:|---:|---:|
+| Publication block | 2,948 | 585.53 bps | 3 | 0 |
+| First time-eligible block | 2,948 | 586.49 bps | 3 | 0 |
+
+The three publications were at blocks 17,014,280, 17,014,789 and 17,015,039 on 14 Nov.
+The DOT band is 600 bps, the next whole percentage point above the observed maximum.
+Reproduce both measurements with a Hydration archive RPC.
+
+```sh
+python3 scripts/backtest-gated-dot.py --rpc https://rpc.kril.hydration.cloud --cache /tmp/hydration-dot-replay
+```
+
+### Sampled comparison across feeds
+
+The wider grid reads every 2,000 blocks across the replay window. The seven-day grid
+reads every 150 blocks from 17,476,139. Both omit the 3 Dec 06:07–23:22 UTC DIA outage,
+leaving 1,288 and 1,623 sample blocks respectively. HYPE, ZEC and NEAR start at their
+money-market listings (15,982,158, 16,251,554 and 16,810,016). USDT-quoted EMAs use
+the accepted USDT/USD price at the sample block. Values are maximum absolute deviations
+in bps, rounded to the nearest bp.
+
+| Feed | 10-min EMA, full window | 10-min EMA, seven days | Day EMA, full window |
+|---|---:|---:|---:|
+| USDC | 40 | 28 | 48 |
+| USDT | 90 | 25 | 82 |
+| WBTC (tBTC check) | 183 | 329 | 704 |
+| DOT | 428 | 132 | 1,037 |
+| tBTC | 425 | 429 | 741 |
+| ETH | 173 | 244 | 727 |
+| PAXG | 170 | 135 | 365 |
+| SOL | 179 | 111 | 685 |
+| HYPE | 292 | 135 | 1,432 |
+| ZEC | 204 | 232 | 1,482 |
+| NEAR | 239 | 267 | 1,142 |
+
+The day EMA deviated from DIA by up to 14.82% on the wider grid. The 10-minute samples all fall within
+the configured bands. The DOT publication replay captures three between-sample moves
+above 500 bps. Publication-level rejection counts for the other assets remain unmeasured.
 
 ## Rollout
 
-1. `npx hardhat deploy-gated-oracles-hydration --network hydration` (whitelisted deployer).
-2. Start the keeper; every oracle should poke within a DIA update interval.
+On a Hydration fork at block 17,747,638, all 12 gated prices and eight derived prices
+matched the sources they replace. The ten USDT-quoted checks matched their pool EMAs
+converted at the accepted USDT/USD price. A Root dry run emitted 22 distinct
+`AssetSourceUpdated` events and `PoolPegSourceUpdated` for pool 10044.
+
+1. Run `npx hardhat deploy-gated-oracles-hydration --network hydration` with a whitelisted
+   deployer. The task deploys the USDT gate before its dependents, including for `--only`
+   subsets. If a seed is temporarily ahead of chain time or outside its band, rerun once
+   the source passes. Regenerate the proposal using these deployments.
+2. Include USDT/USD in the keeper's oracle list. The keeper checks it first so other
+   feeds can use a newly accepted quote in the same pass.
 3. Build and submit `dia-gated-oracles`; dry-run must show `AssetSourceUpdated` for all
    22 reserves and the 10044 peg update.
 4. Update `markets/hydration` `ChainlinkAggregator` / `USDOracleAdapter` with the

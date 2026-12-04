@@ -86,23 +86,7 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     function setPrice(int256 price) external virtual override onlyPriceSetter {
         if (price <= 0) revert InvalidPrice();
 
-        if (checkOracle == address(0)) {
-            _setPrice(price);
-            return;
-        }
-
-        (bool ok, uint256 check) = _checkPrice();
-        if (!ok) revert CheckPriceUnavailable();
-
-        uint256 p = uint256(price);
-        if (!_withinBand(p, check))
-            revert PriceDeviationTooLarge(
-                price,
-                int256(check),
-                _deviationBps(p, check),
-                maxDiffBps
-            );
-
+        _requireInBand(price);
         _setPrice(price);
     }
 
@@ -196,6 +180,21 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     // ---------------------------------------------------------------------
     // internals
     // ---------------------------------------------------------------------
+
+    function _requireInBand(int256 price) internal view {
+        if (!checked()) return;
+        (bool ok, uint256 check) = _checkPrice();
+        if (!ok) revert CheckPriceUnavailable();
+
+        uint256 p = uint256(price);
+        if (!_withinBand(p, check))
+            revert PriceDeviationTooLarge(
+                price,
+                int256(check),
+                _deviationBps(p, check),
+                maxDiffBps
+            );
+    }
 
     /// @dev Reads the check feed and rescales it to `decimals`. Any failure
     /// mode of the feed surfaces as `ok == false`, never as a revert.

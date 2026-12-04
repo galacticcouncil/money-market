@@ -6,6 +6,7 @@ import {IGatedOracle} from "./interfaces/IGatedOracle.sol";
 import {AggregatorV3Interface} from "./dependencies/chainlink/AggregatorV3Interface.sol";
 
 /// @notice A CheckedOracle fed from a source feed (DIA) instead of a pusher.
+/// The constructor applies the timestamp and band checks to the source seed.
 /// Anyone may `poke()`: it copies the source's latest round when that round is
 /// newer than the last one copied and within `maxDiffBps` of the check feed,
 /// and reverts otherwise, leaving the stored price as it was. The check feed
@@ -30,14 +31,14 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
             description_,
             version_,
             initialOwner,
-            _initialPrice(source_),
+            _seedFromSource(source_),
             checkOracle_,
             maxDiffBps_,
             address(0)
         )
     {
+        _validateRound(latestAnswer(), sourceUpdatedAt);
         source = source_;
-        (, sourceUpdatedAt) = _sourceRound(source_);
 
         emit SourceUpdated(address(0), source_);
         _setThresholdAdmin(thresholdAdmin_);
@@ -53,23 +54,7 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
 
         if (updatedAt <= sourceUpdatedAt)
             revert StaleSourceRound(updatedAt, sourceUpdatedAt);
-        // a future timestamp would otherwise lock out every honest round until then
-        if (updatedAt > block.timestamp)
-            revert FutureSourceRound(updatedAt, block.timestamp);
-
-        if (checkOracle != address(0)) {
-            (bool ok, uint256 check) = _checkPrice();
-            if (!ok) revert CheckPriceUnavailable();
-
-            uint256 p = uint256(price);
-            if (!_withinBand(p, check))
-                revert PriceDeviationTooLarge(
-                    price,
-                    int256(check),
-                    _deviationBps(p, check),
-                    maxDiffBps
-                );
-        }
+        _validateRound(price, updatedAt);
 
         sourceUpdatedAt = updatedAt;
         uint80 roundId = _setPrice(price);
@@ -141,8 +126,16 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
         thresholdAdmin = thresholdAdmin_;
     }
 
-    function _initialPrice(address source_) private view returns (int256 price) {
-        (price, ) = _validateSource(source_);
+    /// @dev Capture one source observation for the parent constructor's price
+    /// and our timestamp. The constructor body validates it once the check feed is set.
+    function _seedFromSource(address source_) private returns (int256 price) {
+        (price, sourceUpdatedAt) = _validateSource(source_);
+    }
+
+    function _validateRound(int256 price, uint256 updatedAt) private view {
+        if (updatedAt > block.timestamp)
+            revert FutureSourceRound(updatedAt, block.timestamp);
+        _requireInBand(price);
     }
 
     /// @dev The source must answer in this oracle's decimals and have a live

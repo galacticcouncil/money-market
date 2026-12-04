@@ -4,6 +4,7 @@ pragma solidity ^0.8.13;
 import "forge-std/Test.sol";
 
 import {GatedOracle} from "../../contracts/GatedOracle.sol";
+import {USDOracleAdapter} from "../../contracts/USDOracleAdapter.sol";
 import {IGatedOracle} from "../../contracts/interfaces/IGatedOracle.sol";
 import {ICheckedOracle} from "../../contracts/interfaces/ICheckedOracle.sol";
 
@@ -84,6 +85,64 @@ contract GatedOracleTest is Test {
         src.set(0, block.timestamp);
         vm.expectRevert(IGatedOracle.SourceUnavailable.selector);
         _deploy(address(check), BAND);
+    }
+
+    function testConstructorRejectsOutOfBandSeed() public {
+        int256 price = _bps(P, -501);
+        src.set(price, block.timestamp);
+        vm.expectRevert(
+            abi.encodeWithSelector(ICheckedOracle.PriceDeviationTooLarge.selector, price, P, 501, BAND)
+        );
+        _deploy(address(check), BAND);
+    }
+
+    function testConstructorAcceptsSeedAtBandEdge() public {
+        int256 price = _bps(P, 500);
+        src.set(price, block.timestamp);
+        GatedOracle atEdge = _deploy(address(check), BAND);
+        assertEq(atEdge.latestAnswer(), price);
+        assertEq(atEdge.sourceUpdatedAt(), block.timestamp);
+        assertEq(atEdge.latestRound(), 1);
+    }
+
+    function testConstructorRejectsFutureSeedWithOrWithoutCheck() public {
+        uint256 future = block.timestamp + 1;
+        src.set(P, future);
+        bytes memory err = abi.encodeWithSelector(
+            IGatedOracle.FutureSourceRound.selector, future, block.timestamp
+        );
+        vm.expectRevert(err);
+        _deploy(address(check), BAND);
+        vm.expectRevert(err);
+        _deploy(address(0), BAND);
+    }
+
+    function testAssetCheckUsesAcceptedUsdtUsdDuringDepeg() public {
+        MockRoundSource usdtSource = new MockRoundSource();
+        MockHydraChainlinkOracle usdcPerUsdt = new MockHydraChainlinkOracle();
+        usdtSource.set(1e8, block.timestamp - 1);
+        usdcPerUsdt.pushAnswer(1e8);
+        GatedOracle usdt = new GatedOracle(
+            "USDT/USD", 1, owner, address(usdtSource), address(usdcPerUsdt), 300, tc
+        );
+        MockHydraChainlinkOracle usdtPerAsset = new MockHydraChainlinkOracle();
+        usdtPerAsset.pushAnswer(P);
+        USDOracleAdapter usdCheck = new USDOracleAdapter(address(usdtPerAsset), address(usdt));
+        GatedOracle asset = _deploy(address(usdCheck), BAND);
+
+        usdcPerUsdt.pushAnswer(94e6);
+        usdtSource.set(94e6, block.timestamp);
+        usdt.poke();
+        usdtPerAsset.pushAnswer(P * 100 / 94);
+        src.set(P, block.timestamp);
+        assertApproxEqAbs(usdCheck.latestAnswer(), P, 1);
+        assertEq(asset.poke(), P);
+
+        vm.warp(block.timestamp + 1);
+        usdtSource.set(1e8, block.timestamp);
+        (bool ok, , , ) = usdt.previewPoke();
+        assertFalse(ok);
+        assertApproxEqAbs(usdCheck.latestAnswer(), P, 1);
     }
 
     // ---------------------------------------------------------------------

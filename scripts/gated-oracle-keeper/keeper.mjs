@@ -40,6 +40,10 @@ const oracles = await Promise.all(
     return { c, name: await c.description() };
   })
 );
+// Dependent gates read the last accepted USDT/USD round during their check.
+oracles.sort(
+  (a, b) => Number(b.name === "USDT/USD") - Number(a.name === "USDT/USD")
+);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 log(
   `keeper ${wallet.address}, ${oracles.length} oracles: ${oracles

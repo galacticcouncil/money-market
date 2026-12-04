@@ -14,7 +14,7 @@ interface IGatedOracle {
 
     function source() external view returns (address);
 
-    /// @notice `updatedAt` of the last source round copied by `poke`.
+    /// @notice Source timestamp of the seed or the last round copied by `poke`.
     function sourceUpdatedAt() external view returns (uint256);
 
     function poke() external returns (int256 price);
