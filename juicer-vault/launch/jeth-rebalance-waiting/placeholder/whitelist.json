@@ -1,0 +1,42 @@
+{
+  "inner": {
+    "hash": "0xf729f5f685a3595bcdf156a4b065044de0e791832743ec95573b3eb35279072b",
+    "len": 157
+  },
+  "motion": {
+    "threshold": 4,
+    "members": 7,
+    "proposal": "0x2700f729f5f685a3595bcdf156a4b065044de0e791832743ec95573b3eb35279072b",
+    "proposalHash": "0x01fcefb4b5fcaf494712d4557001454d110c56b4d41ca4049e72f3fa9e6de126",
+    "lengthBound": 34,
+    "call": "0x1902102700f729f5f685a3595bcdf156a4b065044de0e791832743ec95573b3eb35279072b88"
+  },
+  "referendum": {
+    "track": {
+      "id": 1,
+      "name": "whitelisted_caller",
+      "decisionDeposit": "50000000000000000",
+      "preparePeriod": 300,
+      "decisionPeriod": 129600,
+      "confirmPeriod": 7200,
+      "minEnactmentPeriod": 300
+    },
+    "origin": {
+      "Origins": "WhitelistedCaller"
+    },
+    "preimage": {
+      "hash": "0xfc3199a58e908df2fb1464e575dfa5f0bb46274cf72a595f71a9811d4d3d80f0",
+      "len": 159,
+      "hex": "0x270328015a01aa7e0000000000000000000000000000000aa7e098db179d65b8abc53946bd89b3433a4fd3bfb60c903659cfe60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020a10700000000000046c3230000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "notePreimage": {
+      "len": 163
+    },
+    "submit": "0x2500260002fc3199a58e908df2fb1464e575dfa5f0bb46274cf72a595f71a9811d4d3d80f09f0000000101000000"
+  },
+  "weight": {
+    "ref": "12739829276",
+    "proof": "130073",
+    "ofScheduler": "1.06% ref, 1.55% proof"
+  }
+}
