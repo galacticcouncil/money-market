@@ -1,0 +1,44 @@
+jETH vault upgrade rehearsal: chopsticks fork of wss://hdx.tarn.hydration.cloud at #17807168 (0x54eec7f2d20306a497051395a2897cd72fa476be622e0dc0f3197d0bdb3f1a49), spec 463
+fixtures: storage-funded public dev keys (deployer whitelisted as mainnet's is), compressed referendum periods, request #4's
+unwindEligibleAt moved to the fork's now, and the loop in router mode for the settle (no ICE solver on a fork)
+
+snapshot: impl 0x713946F65e2537A1C35f852E1f85A68D5c0f93a9; #17807168 LTV 95.52% debt 55,119.85 HF 1.8924 deleverTarget 0.00 loop pendingUnwindOf 0.00 queue head/unwind/tail 4/4/8
+deploy (vault-impl-deploy.mjs --fork, dev key 0x02484cb50AAC86Eae85610D6f4Bf026f30f6627D): CollateralVault 0x74feD763FbE911634B02C139A10820c9d9fdF9BD #17807170 gas 9063258, 24535 bytes, codehash 0xfe67cb2e616f61189f4ec165c7d50a1e6dd3cfbafffc3fc1336207a10fc32895, runtime = build outside immutables, CompoundLogic 0xDa1C729f5988B3764Abe74B41332b13df0f09e2F, initializer locked
+proposal (vault-upgrade-proposal.mjs): 0xc70eaaf57658cb5c2aa913eae499a3f15bc9269e3330dcdcbc0aa31b3a128d59, 157 bytes, dispatchAsAaveManager(evm.call(governance → jETH, upgradeTo(impl)));
+  upgradeTo simulated as governance on fork state; upgradeToAndCall(impl, 0x) reverts in the same simulation
+whitelist (whitelist-proposal.mjs): TC motion 4 of 7, whitelisted_caller preimage 0x2c2ce6c47dadf3c4a086d5e5f83cdefb9b5ebebedb3ca36dcb1631e5929acada (159 bytes)
+enact (launch-rehearsal.mjs enact --whitelist): whitelistCall by a TC 4/7 majority at #17807171; notePreimage, submit, decision deposit, vote;
+  referendum 474 approved #17807176, enacted #17807476: evm executed 1, failed 0, failures 0; clean True
+check: Upgraded(0x74feD763FbE911634B02C139A10820c9d9fdF9BD) from the proxy at #17807476; raw slots 0..470, requests #0..#7 and roles unchanged; #17807476 LTV 95.52% debt 55,119.95 HF 1.8924 deleverTarget 0.00 loop pendingUnwindOf 0.00 queue head/unwind/tail 4/4/8
+
+rebalance, direct from a dev keeper (the keeper's intent-mode path): simulated work 11,907.13 direct, 11,907.13 through ExecutionController.execute
+  tx 0x03fc7cac5a074878ddc0c2a8bd741a6b123644e3fee56ca9e0423b00306bc3bd #17807477 gas 1030441
+  0x2df1d70f413b5edd16bb794791117948a7436a45 UnwindRequested {"vault": "0x98Db179d65b8Abc53946bd89b3433a4FD3bFB60c", "shares": "11907133103144188698898", "equity": "11842787939160926035829", "unwindId": "7"}
+  0x98db179d65b8abc53946bd89b3433a4fd3bfb60c Rebalanced {"ltvBefore": "9552", "ltvAfter": "9552"}
+  0x342923782ccaebf9c38dd9cb40436e82c42c73b5 Transfer {"from": "0x0000000000000000000000000000000000000000", "to": "0x98Db179d65b8Abc53946bd89b3433a4FD3bFB60c", "value": "1731947242071291557"}
+  before #17807476 LTV 95.52% debt 55,119.95 HF 1.8924 deleverTarget 0.00 loop pendingUnwindOf 0.00 queue head/unwind/tail 4/4/8
+  after  #17807477 LTV 95.52% debt 55,119.95 HF 1.8925 deleverTarget 11,842.79 loop pendingUnwindOf 11,842.79 queue head/unwind/tail 4/4/8
+rebalance through ExecutionController.execute, on a second fork from #17807168 (same impl and call bytes, enacted as Root): tx 0x66426371616b7945080331fcfcb651ea492fd85db0669ca65489da31b431390f #17807174 gas 1049026
+  0x2df1d70f413b5edd16bb794791117948a7436a45 UnwindRequested {"vault": "0x98Db179d65b8Abc53946bd89b3433a4FD3bFB60c", "shares": "11906692683782293142376", "equity": "11842516253360314991807", "unwindId": "7"}
+  0x98db179d65b8abc53946bd89b3433a4fd3bfb60c Rebalanced {"ltvBefore": "9552", "ltvAfter": "9552"}
+  0x342923782ccaebf9c38dd9cb40436e82c42c73b5 Transfer {"from": "0x0000000000000000000000000000000000000000", "to": "0x98Db179d65b8Abc53946bd89b3433a4FD3bFB60c", "value": "1629867307087075915"}
+  0x13deb9ef055328cf0daf88d4e44160b4e4a398f0 Executed {"caller": "0x08135Da0A343E492FA2d4282F2AE34c6c5CC1BbE", "target": "0x98Db179d65b8Abc53946bd89b3433a4FD3bFB60c", "selector": "0x7d7c2a1c"}
+  after  #17807174 LTV 95.52% debt 55,119.85 HF 1.8925 deleverTarget 11,842.52 loop pendingUnwindOf 11,842.52 queue head/unwind/tail 4/4/8
+upgradeToAndCall(impl, 0x) enacted as Root on the second fork: evm.ExecutedFailed from the proxy, while dispatcher.AaveManagerCallDispatched and scheduler.Dispatched report ok
+
+startUnwinds with request #4 eligible (its 2026-12-08 19:50:18 UTC moved to the fork's now) during the de-lever: deleverTarget 11,842.79 → waits, queueUnwind 4 → 4, tx 0x9f2194e41db0b26ca99950a1f24370f3b715debef6ef74e528d919dc7f4b5875
+
+settle: loop.configureIntents(0, 2) enacted as governance at #17807479; each step a quoted pokeRepay through ExecutionController.execute
+  (preview, bound to the previous block, 1% under the measured fill) and a pokeSettle, under the live lane budget: 2,500 aPRIME a sale, 60 s pacing, 25,000 capacity, 10 aPRIME/s refill
+  59 steps, 66,126 aPRIME sold, #17807479..#17808175 (70 min of chain time at 6 s a block)
+  step 0: #17807479 LTV 95.52% deleverTarget 11,842.79 sold 2,500 aPRIME
+  step 10: #17807599 LTV 87.85% deleverTarget 7,421.15 sold 2,500 aPRIME
+  step 20: #17807719 LTV 83.63% deleverTarget 4,981.65 sold 720 aPRIME
+  step 30: #17807839 LTV 81.39% deleverTarget 3,692.00 sold 720 aPRIME
+  step 40: #17807959 LTV 79.16% deleverTarget 2,402.31 sold 720 aPRIME
+  step 50: #17808079 LTV 76.92% deleverTarget 1,112.64 sold 720 aPRIME
+  step 58: #17808175 LTV 75.13% deleverTarget 80.93 sold 146 aPRIME
+  settled: LTV 95.52% → 75.09%, debt 55,119.95 → 43,332.35, HF 1.8924 → 2.1344, deleverTarget 0, loop pendingUnwindOf 0
+startUnwinds after the de-lever: request #4 starts, queueUnwind 4 → 5, [{"requestId": "4", "collateralOwed": "981000463710632381", "debtShare": "0"}] (a headroom exit at 75% LTV), tx 0x1a635001cbc4683193054b9f0d804dc0b52d7e9c31a55564c411c21db2116f9e
+  its surplus sold (56.52 aPRIME), pokeSettle → RedeemSettled [{"requestId": "4", "collateral": "981000463710632381"}]; queue 5/5/8; LTV 76.79%, inside the band
+  claim(4, owner, max) delivered by the keeper: 0.981000463710632381 GIGAETH to the owner, request closed; a further rebalance simulates to zero work
