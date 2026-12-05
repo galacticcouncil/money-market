@@ -108,7 +108,7 @@ def rebalanceTail (s : State) : Result :=
     if coll8 == 0 then .ok (s,0)
     else
       let debt8 := s.debt/10^10
-      let exiting := s.pending != 0 || s.head != s.unwind || s.freed != 0
+      let exiting := s.head != s.unwind || s.freed != 0
       let ltv := targetLtv s
       let resize := !exiting && debt8*10000/coll8+s.band.relever < ltv
       let target := coll8*ltv/10000
@@ -134,7 +134,7 @@ def rebalanceTailRaw (input : State) : Result := do
   let coll8 := s.supplied*s.price/wad/10^10
   if coll8 == 0 then return (s,0)
   let debt8 := s.debt/10^10
-  let exiting := s.pending != 0 || s.head != s.unwind || s.freed != 0
+  let exiting := s.head != s.unwind || s.freed != 0
   let ltv := targetLtv s
   let resize := !exiting && debt8*10000/coll8+s.band.relever < ltv
   let target := coll8*ltv/10000
