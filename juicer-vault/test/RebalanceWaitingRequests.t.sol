@@ -43,12 +43,23 @@ contract RebalanceWaitingRequestsTest is Test {
         synth = SyntheticToken(Artifacts.syntheticToken("Juicer Synthetic", "jsHOLLAR", address(this)));
 
         pool = new MockPool();
-        pool.initReserve(address(eth), address(aEth), address(new MockERC20("dETH", "dETH", 18)), 8500, 8000, 18, 3_000e18);
-        pool.initReserve(address(hollar), address(new MockERC20("aHOLLAR", "aHOLLAR", 18)), address(hollarDebt), 0, 0, 18, 1e18);
-        pool.initReserve(address(prime), address(aPrime), address(new MockERC20("dPRIME", "dPRIME", 6)), 8800, 8500, 6, 1e18);
         pool.initReserve(
-            address(synth), address(new MockERC20("aSYNTH", "aSYNTH", 18)),
-            address(new MockERC20("dSYNTH", "dSYNTH", 18)), 9800, 100, 18, 1e18
+            address(eth), address(aEth), address(new MockERC20("dETH", "dETH", 18)), 8500, 8000, 18, 3_000e18
+        );
+        pool.initReserve(
+            address(hollar), address(new MockERC20("aHOLLAR", "aHOLLAR", 18)), address(hollarDebt), 0, 0, 18, 1e18
+        );
+        pool.initReserve(
+            address(prime), address(aPrime), address(new MockERC20("dPRIME", "dPRIME", 6)), 8800, 8500, 6, 1e18
+        );
+        pool.initReserve(
+            address(synth),
+            address(new MockERC20("aSYNTH", "aSYNTH", 18)),
+            address(new MockERC20("dSYNTH", "dSYNTH", 18)),
+            9800,
+            100,
+            18,
+            1e18
         );
         pool.setIsolationMode(address(prime), true);
 
@@ -57,7 +68,7 @@ contract RebalanceWaitingRequestsTest is Test {
                 Artifacts.subLoop(),
                 abi.encodeCall(
                     SubLoop.initialize,
-                    (address(pool), address(hollar), address(prime), address(aPrime), 1.05e18, 1.10e18, address(this))
+                    (address(pool), address(hollar), address(prime), address(aPrime), 1.05e18, 1.1e18, address(this))
                 )
             )
         );
@@ -67,8 +78,18 @@ contract RebalanceWaitingRequestsTest is Test {
                 abi.encodeCall(
                     CollateralVault.initialize,
                     (
-                        "Juicer ETH", "jETH", address(eth), address(pool), address(loop), address(0),
-                        address(hollar), address(synth), address(aEth), address(hollarDebt), 1_000e18, address(this)
+                        "Juicer ETH",
+                        "jETH",
+                        address(eth),
+                        address(pool),
+                        address(loop),
+                        address(0),
+                        address(hollar),
+                        address(synth),
+                        address(aEth),
+                        address(hollarDebt),
+                        1_000e18,
+                        address(this)
                     )
                 )
             )
@@ -89,7 +110,9 @@ contract RebalanceWaitingRequestsTest is Test {
 
         _deposit(address(this), 10e18);
         _deposit(alice, 2e18);
-        for (uint256 i; i < 40; ++i) loop.pokeBorrow();
+        for (uint256 i; i < 40; ++i) {
+            loop.pokeBorrow();
+        }
         assertApproxEqAbs(_ltv(), 7500, 1, "deployed at the band target");
         assertEq(vault.reinvestAssets(), 0, "no undeployed credit");
     }
@@ -249,7 +272,9 @@ contract RebalanceWaitingRequestsTest is Test {
         vault.startUnwinds(8);
         assertEq(vault.queueUnwind(), id, "an eligible exit waits for the running de-lever");
         Vm.Log[] memory logs = vm.getRecordedLogs();
-        for (uint256 i; i < logs.length; ++i) assertTrue(logs[i].topics[0] != UnwindStarted.selector);
+        for (uint256 i; i < logs.length; ++i) {
+            assertTrue(logs[i].topics[0] != UnwindStarted.selector);
+        }
 
         loop.pokeRepay();
         vault.pokeSettle();
@@ -263,7 +288,8 @@ contract RebalanceWaitingRequestsTest is Test {
         assertApproxEqAbs(_ltv(), 7500, 25);
 
         uint256 supply = vault.totalSupply() - vault.totalQueuedShares();
-        uint256 expected = (vault.totalAssets() - vault.totalQueuedCollateral()) * vault.pendingWithdrawalShares() / supply;
+        uint256 expected =
+            (vault.totalAssets() - vault.totalQueuedCollateral()) * vault.pendingWithdrawalShares() / supply;
         vault.startUnwinds(8);
         assertEq(vault.queueUnwind(), id + 1, "starts once the de-lever settled");
         (,, uint256 owed, uint256 debtShare,,,,,) = vault.redemptions(id);
