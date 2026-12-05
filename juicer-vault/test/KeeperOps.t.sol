@@ -315,11 +315,21 @@ contract KeeperOpsTest is Test {
 
     function test_exitsStillHoldPriceResizingInsideABand() public {
         _studyBand(vault);
-        vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
+        uint256 id = vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
+        vm.warp(vault.unwindEligibleAt(id));
+        vault.startUnwinds(1);
         uint256 debtBefore = hollarDebt.balanceOf(address(vault));
         pool.setPrice(address(eth), 3_500e18);
         vault.rebalance();
-        assertEq(hollarDebt.balanceOf(address(vault)), debtBefore, "64% waits for the exit");
+        assertEq(hollarDebt.balanceOf(address(vault)), debtBefore, "64% waits for the started exit");
+    }
+
+    function test_waitingRequestsLeavePriceResizingAlone() public {
+        _studyBand(vault);
+        vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
+        pool.setPrice(address(eth), 3_500e18);
+        vault.rebalance();
+        assertApproxEqRel(hollarDebt.balanceOf(address(vault)), 2_625e18, 0.01e18, "64% relevers to 75% while the request waits");
     }
 
     function _exitNinetyPercentSettled(bool claimIt) internal {

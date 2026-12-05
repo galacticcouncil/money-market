@@ -169,7 +169,7 @@ initializers; `launch-deploy.mjs` checks both.
    mints synthetic so `synthetic × LT ≥ debt` with a 0.5% buffer, and deposits
    the HOLLAR into the loop, where it waits as cash for the next entry. Above
    the delever point it unwinds enough of its active loop slice to return to the
-   target, and the proceeds repay Main (`deleverTarget`). Waiting or unsettled
+   target, and the proceeds repay Main (`deleverTarget`). Started, unsettled
    exits suspend price-driven resizing; deposited and earned credit still deploys.
 3. **Loop entry** (`SubLoop.pokeBorrowQuoted` for keepers, `pokeBorrow` for
    anyone): borrows down to `deployHfFloor` against current collateral and
@@ -413,7 +413,7 @@ are `propext`, `Classical.choice` and `Quot.sound`.
 | Treasury buy bound | the referendum buys ~0.006 GIGAETH with HOLLAR, exact out, for at most 50% over the quote when the proposal was generated: at most about $7 overpaid. A buy that still fails leaves the transfer and the bootstrap failed as events | planned only while the treasury lacks the collateral; readiness flags an unbootstrapped vault; `JUICER_TREASURY_BUY_MAX_IN` pins the bound so a regenerated preimage matches |
 | Execution cost allocation | realized loop sale losses are charged to the unwinding vaults' earned allowance; the excess stays a source liability of the holders who stay. Source batches split costs pro rata by claim, so a yield-rich exit shares costs with a principal-only exit | documented policy ([Main servicing](main-debt-servicing.md#execution-costs)) |
 | Headroom exits shift risk | the holders who stay take the slice at oracle value: its later execution cost, the oracle-to-market gap and a higher LTV, up to max LTV − gap (0 at launch), until deposits or a delever restore the band. Governance can withdraw the reserve a started shortfall exit counts on | the LTV cap and the reserve check; outside the formal model |
-| Exits suspend price resizing | any waiting or unsettled exit stops price-driven relevers and delevers for its vault; with a 7-day delay one holder can keep a small request open. GIGAETH moves with ETH: in simulation the vault's LTV passed 85% at some point on 36 of 200 one-year paths at the cap | yield and borrowing room only; the synthetic floor keeps Main HF ≥ 1 |
+| Exits suspend price resizing | a started, unsettled exit (or an unpaid loop claim) stops price-driven relevers and delevers for its vault; waiting requests do not. Holding it off takes a chain of started exits that overlap without a gap, each requested a full withdrawal delay ahead. GIGAETH moves with ETH: in simulation the vault's LTV passed 85% at some point on 36 of 200 one-year paths at the cap | yield and borrowing room only; the synthetic floor keeps Main HF ≥ 1 |
 | A paused vault blocks every harvest | `Harvester.harvest` syncs every registered vault, and `sync` is `whenNotPaused`; removing a vault that still holds loop shares fails the share-sum check | liveness; one vault at launch |
 | In-flight intents block other work | while the loop's intent waits (up to 300 s), `pokeSettle`, exit starts that unwind and borrowing rebalances revert; anyone can open the next intent when there is work. Borrowing rebalances are not charged to the entry budget, so HOLLAR can wait in the loop for entries | liveness, bounded by the deadline, the budgets and the band target |
 | Silent referendum failures | `dispatchAsAaveManager` reports an EVM revert as an event, and later batches still run | readiness must pass before announcing; the rehearsals had none |

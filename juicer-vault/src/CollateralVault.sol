@@ -520,10 +520,9 @@ contract CollateralVault is
     function rebalance() external nonReentrant whenNotPaused returns (uint256 work) {
         yieldAccounting.checkpoint(address(0), address(0));
         // not a safety de-lever (the synthetic floors HF). a committed de-lever settles first;
-        // waiting or unsettled exits pause price resizing only
+        // started exits pause price resizing; waiting requests have no ledger state to protect
         if (deleverTarget != 0) return 0;
-        bool exiting = pendingWithdrawalShares != 0 || queueHead != queueUnwind
-            || yieldSource.pendingUnwindOf(address(this)) != 0;
+        bool exiting = queueHead != queueUnwind || yieldSource.pendingUnwindOf(address(this)) != 0;
         uint256 before_ = loopShares;
         (loopShares, syntheticSupplied, deleverTarget, reinvestAssets) = abi.decode(
             Address.functionDelegateCall(compoundLogic, abi.encodeCall(CompoundLogic.rebalance, (exiting))),

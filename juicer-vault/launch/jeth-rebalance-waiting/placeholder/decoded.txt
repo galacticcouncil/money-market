@@ -1,0 +1,40 @@
+PLACEHOLDER: regenerate with the deployed implementation before submitting
+
+upgrade 0x98Db179d65b8Abc53946bd89b3433a4FD3bFB60c (jETH): 0x713946F65e2537A1C35f852E1f85A68D5c0f93a9 → 0x0000000000000000000000000000000000000000
+checked on wss://hdx.tarn.hydration.cloud at block 17807445, spec 463
+
+===== 1. technical committee motion, 4 of 7 (38 bytes, hash 0x69b826163d5dd4093df224b95cc93c6b78f98a7c2ba68b32823c6650621e5239) =====
+0x1902102700f729f5f685a3595bcdf156a4b065044de0e791832743ec95573b3eb35279072b88
+technicalCommittee.propose
+  threshold: 4
+  proposal:
+    whitelist.whitelistCall
+      call_hash: 0xf729f5f685a3595bcdf156a4b065044de0e791832743ec95573b3eb35279072b
+  length_bound: 34
+
+===== 2. preimage to note: whitelist.dispatchWhitelistedCallWithPreimage(the upgrade call) (159 bytes, hash 0xfc3199a58e908df2fb1464e575dfa5f0bb46274cf72a595f71a9811d4d3d80f0) =====
+0x270328015a01aa7e0000000000000000000000000000000aa7e098db179d65b8abc53946bd89b3433a4fd3bfb60c903659cfe60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020a10700000000000046c3230000000000000000000000000000000000000000000000000000000000000000
+whitelist.dispatchWhitelistedCallWithPreimage
+  call:
+    dispatcher.dispatchAsAaveManager
+      call:
+        evm.call
+          source: 0xaa7e0000000000000000000000000000000aa7e0 (governance (AaveManager))
+          target: 0x98db179d65b8abc53946bd89b3433a4fd3bfb60c (jETH vault)
+          input: upgradeTo(0x0000000000000000000000000000000000000000 (placeholder: the deployed implementation))
+          value: 0
+          gas_limit: 500,000
+          max_fee_per_gas: 600,000,000
+          max_priority_fee_per_gas: null
+          nonce: null
+          access_list: []
+          authorization_list: []
+
+===== 3. referenda.submit on whitelisted_caller (46 bytes, hash 0x128bf50b99dc21e3b275b870b6ba2ae49c41754270d9e8ca4f54879ac793d9f1) =====
+0x2500260002fc3199a58e908df2fb1464e575dfa5f0bb46274cf72a595f71a9811d4d3d80f09f0000000101000000
+referenda.submit
+  proposal_origin: {"Origins":"WhitelistedCaller"}
+  proposal: {"Lookup":{"hash_":"0xfc3199a58e908df2fb1464e575dfa5f0bb46274cf72a595f71a9811d4d3d80f0","len":"159"}}
+  enactment_moment: {"After":"1"}
+
+===== 4. referenda.placeDecisionDeposit(<referendum index>): 50,000 HDX =====
