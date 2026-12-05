@@ -84,8 +84,8 @@ contract RebalanceWaitingRequestsTest is Test {
         vault.setWithdrawalDelay(7 days);
         // as at launch: the protocol reserve covers an exit's 8dp/6dp rounding tail
         hollar.mint(address(this), 1e18);
-        hollar.approve(address(vault.mainDebt()), 1e18);
-        JuicerMainDebt(address(vault.mainDebt())).fundReserve(1e18);
+        hollar.approve(address(_ledger()), 1e18);
+        _ledger().fundReserve(1e18);
 
         _deposit(address(this), 10e18);
         _deposit(alice, 2e18);
