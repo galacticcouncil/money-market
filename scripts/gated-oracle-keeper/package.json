@@ -4,5 +4,8 @@
   "type": "module",
   "dependencies": {
     "ethers": "5.7.2"
+  },
+  "scripts": {
+    "test": "node --test"
   }
 }

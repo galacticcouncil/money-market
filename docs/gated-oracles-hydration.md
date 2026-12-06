@@ -26,6 +26,10 @@ has to agree with Hydration's own market before it is stored.
 - Reads are a plain storage load, so a keeper has to poke:
   `scripts/gated-oracle-keeper/` (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included), which also logs every round the
   gate refuses — that log is the divergence alert.
+- `scripts/gated-oracle-keeper/watch.mjs` (same image, separate service, no key) watches the gates
+  from the chain and posts to Discord on state changes: a newer in-band DIA round left unpoked past
+  `LAG_S` (keeper not keeping), a newer round the gate refuses (price frozen), keeper balance under
+  `MIN_BALANCE_ETH`, and the watcher itself unable to read the chain; recoveries post too.
 
 ## Feeds (pinned in `tasks/misc/deploy-gated-oracles-hydration.ts`)
 
