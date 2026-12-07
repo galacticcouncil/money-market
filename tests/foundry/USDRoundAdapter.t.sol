@@ -34,11 +34,12 @@ contract USDRoundAdapterTest is Test {
         return new GatedOracle("2-Pool-HUSDC/USD", 1, owner, address(adapter), address(shareInHollar), band, tc);
     }
 
-    function testProductAndRoundOfTheUsdLeg() public view {
+    function testProductOnABlockRound() public view {
         (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answered) = adapter.latestRoundData();
         assertEq(answer, int256(uint256(1.02e8) * 0.999e8 / 1e8));
-        assertEq(updatedAt, block.timestamp - 60);
+        assertEq(updatedAt, block.timestamp);
         assertEq(startedAt, updatedAt);
+        assertEq(roundId, block.number);
         assertEq(roundId, answered);
         assertEq(adapter.latestAnswer(), answer);
         assertEq(adapter.decimals(), 8);
@@ -53,6 +54,11 @@ contract USDRoundAdapterTest is Test {
         xToUsd.set(0, block.timestamp);
         (, answer, , , ) = adapter.latestRoundData();
         assertEq(answer, 0);
+
+        setUp();
+        xToUsd.setBroken(true);
+        (, answer, , , ) = adapter.latestRoundData();
+        assertEq(answer, 0);
     }
 
     function testRejectsWrongDecimals() public {
@@ -61,19 +67,25 @@ contract USDRoundAdapterTest is Test {
         new USDRoundAdapter(address(shareInX), address(xToUsd), "x");
     }
 
-    function testGateTakesANewRoundWhenTheUsdLegMoves() public {
+    function testGateFollowsTheEmaWithAFlatUsdLeg() public {
         GatedOracle g = _gate(200);
-        int256 seeded = g.latestAnswer();
 
         shareInX.pushAnswer(1.021e8);
         vm.expectRevert();
-        g.poke(); // same USD round: nothing newer
+        g.poke(); // same block: nothing newer
 
+        vm.warp(block.timestamp + 6);
+        vm.roll(block.number + 1);
+        g.poke(); // the USD leg hasn't moved; the EMA has
+        assertEq(g.latestAnswer(), int256(uint256(1.021e8) * 0.999e8 / 1e8));
+    }
+
+    function testGateFollowsTheUsdLeg() public {
+        GatedOracle g = _gate(200);
         vm.warp(block.timestamp + 60);
         xToUsd.set(0.9995e8, block.timestamp);
         g.poke();
-        assertEq(g.latestAnswer(), int256(uint256(1.021e8) * 0.9995e8 / 1e8));
-        assertTrue(g.latestAnswer() != seeded);
+        assertEq(g.latestAnswer(), int256(uint256(1.02e8) * 0.9995e8 / 1e8));
     }
 
     function testGateRefusesWhenTheUsdLegDisagreesWithThePool() public {

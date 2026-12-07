@@ -1,17 +1,18 @@
 // @ts-nocheck
 //
 // money-market sources: every DIA-fed reserve moves onto its GatedOracle, every
-// USDOracleAdapter that multiplied by a raw DIA feed onto its gated twin, and the pool
-// 10044 peg (aEURC) onto the gated EUR/USD. deploy first: deploy-gated-oracles-hydration.
-// the stableswap peg makes it Root. dispatchAsAaveManager swallows inner failures: a
-// dry-run must show AssetSourceUpdated for every reserve.
+// USDOracleAdapter that multiplied by a raw DIA feed onto its gated twin, each HOLLAR pool share
+// onto its gate, and the pool 10044 peg (aEURC) onto the gated EUR/USD. deploy first:
+// deploy-gated-oracles-hydration. Root, atomic: the aave-manager call goes through
+// dispatchAsFallible + dispatchEvmCall, so an EVM revert fails the whole batch. the preflight
+// refuses to build unless every gate and adapter is wired as specified.
 //
 // MARKET_NAME=Hydration HARDHAT_NETWORK=hydration FORK=hydration npx hardhat dia-gated-oracles
 //
 import {
   getApi,
   generateProposalV2,
-  aaveManagerCall,
+  aaveManagerFallibleCall,
 } from "../../helpers/hydration-proposal.js";
 import {
   ConfigNames,
@@ -27,8 +28,11 @@ import {
   GATED_ORACLES,
   GATED_ADAPTERS,
   GATED_POOLS,
+  TC_EMERGENCY_ADMIN,
   gatedDeploymentName,
   adapterDeploymentName,
+  checkDeploymentName,
+  roundDeploymentName,
 } from "../misc/deploy-gated-oracles-hydration";
 
 const HEURC_POOL = 10044;
@@ -54,6 +58,22 @@ const DIRECT = {
 };
 
 const FEED_ABI = ["function latestAnswer() view returns (int256)"];
+const GATE_ABI = [
+  "function owner() view returns (address)",
+  "function thresholdAdmin() view returns (address)",
+  "function source() view returns (address)",
+  "function checkOracle() view returns (address)",
+  "function maxDiffBps() view returns (uint256)",
+  "function pusher() view returns (address)",
+];
+const LEGS_ABI = [
+  "function assetToX() view returns (address)",
+  "function xToUsd() view returns (address)",
+  "function quote() view returns (address)",
+  "function assetToXOracle() view returns (address)",
+  "function XToUsdOracle() view returns (address)",
+];
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 task(
   `dia-gated-oracles`,
@@ -90,7 +110,78 @@ task(
     });
   }
 
+  // preflight: every gate and adapter wired as specified, before any call is built
+  const problems = [];
+  const at = (a, abi) => new hre.ethers.Contract(a, abi, hre.ethers.provider);
+  const expect = async (label, got, want) => {
+    const g = String(await got);
+    if (g.toLowerCase() !== String(want).toLowerCase())
+      problems.push(`${label}: ${g} != ${want}`);
+  };
+  const gate = async (name, source, check, band) => {
+    const addr = (await hre.deployments.get(gatedDeploymentName(name))).address;
+    if ((await hre.ethers.provider.getCode(addr)) === "0x")
+      return problems.push(`${name}: no code at ${addr}`);
+    const g = at(addr, GATE_ABI);
+    await expect(`${name} owner`, g.owner(), admin);
+    await expect(
+      `${name} thresholdAdmin`,
+      g.thresholdAdmin(),
+      TC_EMERGENCY_ADMIN
+    );
+    await expect(`${name} source`, g.source(), source);
+    await expect(`${name} checkOracle`, g.checkOracle(), check);
+    await expect(`${name} maxDiffBps`, g.maxDiffBps(), band);
+    await expect(
+      `${name} pusher`,
+      g.pusher(),
+      hre.ethers.constants.AddressZero
+    );
+  };
+  const usdt = (await hre.deployments.get(gatedDeploymentName("USDT"))).address;
+  for (const s of GATED_ORACLES) {
+    let check = s.check;
+    if (s.xToUSD) {
+      check = (await hre.deployments.get(checkDeploymentName(s))).address;
+      const c = at(check, LEGS_ABI);
+      if (s.xToUSD === "USDT") {
+        await expect(`${s.name} check assetToX`, c.assetToX(), s.check);
+        await expect(`${s.name} check quote`, c.quote(), usdt);
+      } else {
+        await expect(`${s.name} check assetToX`, c.assetToXOracle(), s.check);
+        await expect(`${s.name} check xToUSD`, c.XToUsdOracle(), s.xToUSD);
+      }
+    }
+    await gate(s.name, s.source, check, s.maxDiffBps);
+  }
+  for (const a of GATED_ADAPTERS) {
+    const c = at(
+      (await hre.deployments.get(adapterDeploymentName(a.name))).address,
+      LEGS_ABI
+    );
+    await expect(`${a.name} assetToX`, c.assetToXOracle(), a.assetToX);
+    await expect(
+      `${a.name} xToUSD`,
+      c.XToUsdOracle(),
+      (
+        await hre.deployments.get(gatedDeploymentName(a.gated))
+      ).address
+    );
+  }
+  for (const p of GATED_POOLS) {
+    const round = (await hre.deployments.get(roundDeploymentName(p.name)))
+      .address;
+    const usd = p.xToUSD.startsWith("0x")
+      ? p.xToUSD
+      : (await hre.deployments.get(gatedDeploymentName(p.xToUSD))).address;
+    const c = at(round, LEGS_ABI);
+    await expect(`${p.name} round assetToX`, c.assetToX(), p.shareInX);
+    await expect(`${p.name} round xToUsd`, c.xToUsd(), usd);
+    await gate(p.name, round, p.check, p.maxDiffBps);
+  }
+
   const fmt8 = (v) => (Number(v.toString()) / 1e8).toFixed(8);
+  const pools = new Set(GATED_POOLS.map((p) => p.name));
   for (const r of rows) {
     r.asset = reserves[r.symbol];
     if (!r.asset)
@@ -114,6 +205,11 @@ task(
       ).latestAnswer(),
     ]);
     const dev = (Number(next) / Number(old) - 1) * 1e4;
+    // a gate a poke behind its source still matches within a few bps; pools step by design
+    if (Math.abs(dev) > (pools.has(r.symbol) ? 100 : 50))
+      problems.push(
+        `${r.symbol}: next source ${dev.toFixed(1)} bps from the live one`
+      );
     console.log(
       `${r.symbol.padEnd(13)} ${r.expected} -> ${r.next}  ${fmt8(
         old
@@ -121,13 +217,21 @@ task(
     );
   }
 
+  if (problems.length)
+    throw new Error(`preflight failed:\n  ${problems.join("\n  ")}`);
+  console.log(
+    `preflight ok: ${GATED_ORACLES.length + GATED_POOLS.length} gates, ${
+      GATED_ADAPTERS.length
+    } adapters`
+  );
+
   const txs = [];
   const data = aaveOracle.interface.encodeFunctionData("setAssetSources", [
     rows.map((r) => r.asset),
     rows.map((r) => r.next),
   ]);
   txs.push(
-    await aaveManagerCall({
+    await aaveManagerFallibleCall({
       from: admin,
       to: aaveOracle.address,
       data,

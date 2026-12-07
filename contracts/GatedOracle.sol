@@ -11,7 +11,8 @@ import {AggregatorV3Interface} from "./dependencies/chainlink/AggregatorV3Interf
 /// newer than the last one copied and within `maxDiffBps` of the check feed,
 /// and reverts otherwise, leaving the stored price as it was. The check feed
 /// can only veto a round, so every stored price is a source price (or an owner
-/// push via the inherited `setPrice` / `setPriceUnchecked`). `thresholdAdmin`
+/// push via the inherited `setPrice` / `setPriceUnchecked`, which also move the source cutoff
+/// to that moment). `thresholdAdmin`
 /// can retune `maxDiffBps` without a full governance cycle and nothing else.
 contract GatedOracle is CheckedOracle, IGatedOracle {
     address public override source;
@@ -97,12 +98,15 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
 
     /// @notice Swaps the source. The next `poke` copies the new source's
     /// latest round, checked as usual.
+    /// @notice Swaps the source. A new source's latest round is eligible on the next `poke`,
+    /// checked as usual; reapplying the current source keeps the cursor.
     function setSource(address source_) external override onlyOwner {
+        if (source_ == address(this)) revert InvalidSource();
         _validateSource(source_);
 
         emit SourceUpdated(source, source_);
+        if (source_ != source) sourceUpdatedAt = 0;
         source = source_;
-        sourceUpdatedAt = 0;
     }
 
     function setMaxDiffBps(uint256 maxDiffBps_) external override {
@@ -120,6 +124,12 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
     // ---------------------------------------------------------------------
     // internals
     // ---------------------------------------------------------------------
+
+    /// @dev A price set by hand also sets the source cutoff to now, so a source round published
+    /// before the correction can't replace it on the next poke.
+    function _afterManualPrice() internal override {
+        if (block.timestamp > sourceUpdatedAt) sourceUpdatedAt = block.timestamp;
+    }
 
     function _setThresholdAdmin(address thresholdAdmin_) internal {
         emit ThresholdAdminUpdated(thresholdAdmin, thresholdAdmin_);

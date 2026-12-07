@@ -11,6 +11,7 @@ import {ICheckedOracle} from "../../contracts/interfaces/ICheckedOracle.sol";
 import {MockHydraChainlinkOracle} from "./mocks/MockHydraChainlinkOracle.sol";
 import {RevertingHydraChainlinkOracle} from "./mocks/RevertingHydraChainlinkOracle.sol";
 import {MockRoundSource} from "./mocks/MockRoundSource.sol";
+import {DecimalsHydraChainlinkOracle} from "./mocks/DecimalsHydraChainlinkOracle.sol";
 
 contract GatedOracleTest is Test {
     MockHydraChainlinkOracle check;
@@ -318,14 +319,65 @@ contract GatedOracleTest is Test {
         assertEq(oracle.latestAnswer(), _bps(P, 100));
     }
 
-    function testOwnerUncheckedPushThenPokeOverrides() public {
+    function testOwnerUncheckedPushThenNewerRoundOverrides() public {
         vm.prank(owner);
         oracle.setPriceUnchecked(P * 2);
         assertEq(oracle.latestAnswer(), P * 2);
+        assertEq(oracle.sourceUpdatedAt(), block.timestamp);
 
-        _round(_bps(P, 100), 60);
+        _round(_bps(P, 100), 120);
         oracle.poke();
         assertEq(oracle.latestAnswer(), _bps(P, 100));
+    }
+
+    function testManualPriceCutsOffRoundsPublishedBeforeIt() public {
+        // a round DIA published after the last copy but before the correction
+        uint256 before = block.timestamp - 30;
+        src.set(_bps(P, 100), before);
+
+        vm.prank(owner);
+        oracle.setPriceUnchecked(_bps(P, 50));
+
+        vm.expectRevert(abi.encodeWithSelector(IGatedOracle.StaleSourceRound.selector, before, block.timestamp));
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 50));
+    }
+
+    function testCheckedOwnerPriceAlsoSetsTheCutoff() public {
+        src.set(_bps(P, 100), block.timestamp - 30);
+        vm.prank(owner);
+        oracle.setPrice(_bps(P, 20));
+        assertEq(oracle.sourceUpdatedAt(), block.timestamp);
+        vm.expectRevert();
+        oracle.poke();
+    }
+
+    function testSetSourceRefusesItself() public {
+        vm.prank(owner);
+        vm.expectRevert(IGatedOracle.InvalidSource.selector);
+        oracle.setSource(address(oracle));
+    }
+
+    function testReapplyingTheSourceKeepsTheCursor() public {
+        uint256 cursor = oracle.sourceUpdatedAt();
+        vm.prank(owner);
+        oracle.setSource(address(src));
+        assertEq(oracle.sourceUpdatedAt(), cursor);
+        vm.expectRevert();
+        oracle.poke(); // the consumed round is not replayed
+    }
+
+    function testCheckScaledToZeroIsUnavailable() public {
+        // an 18-decimal check answering below 1e10 rescales to 0 at 8 decimals
+        DecimalsHydraChainlinkOracle tiny = new DecimalsHydraChainlinkOracle(18, 1e9);
+        vm.prank(owner);
+        oracle.setCheckOracle(address(tiny));
+        (bool ok, ) = oracle.checkPrice();
+        assertFalse(ok);
+
+        _round(_bps(P, 10), 60);
+        vm.expectRevert(ICheckedOracle.CheckPriceUnavailable.selector);
+        oracle.poke();
     }
 
     function testSetSourceResetsBaseline() public {

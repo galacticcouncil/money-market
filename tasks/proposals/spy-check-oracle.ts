@@ -2,14 +2,14 @@
 //
 // spy: switch the check on in the SPY CheckedOracle (deployed unchecked), gating pushes
 // against the HOLLAR->SPY day-EMA like PRIME. source, pusher and stored price unchanged.
-// aave manager calls, so Root or EconomicParameters. dispatchAsAaveManager swallows inner
-// failures: a dry-run must show MaxDiffBpsUpdated + CheckOracleUpdated.
+// Root, atomic: both aave-manager calls go through dispatchAsFallible + dispatchEvmCall, so if
+// either setter reverts the whole batch fails and the oracle stays as it was.
 //
 // MARKET_NAME=Hydration HARDHAT_NETWORK=hydration FORK=hydration npx hardhat spy-check-oracle
 //
 import {
   generateProposalV2,
-  aaveManagerCall,
+  aaveManagerFallibleCall,
 } from "../../helpers/hydration-proposal.js";
 import {
   ConfigNames,
@@ -123,7 +123,7 @@ task(
     oracle.interface.encodeFunctionData("setCheckOracle", [SPY_CHECK_FEED]),
   ]) {
     txs.push(
-      await aaveManagerCall({
+      await aaveManagerFallibleCall({
         from: admin,
         to: SPY_ORACLE,
         data,

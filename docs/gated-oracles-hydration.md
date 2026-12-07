@@ -12,9 +12,12 @@ has to agree with Hydration's own market before it is stored.
   Otherwise it reverts and the last accepted price stays.
 - The check feed only vetoes. Every stored price is a DIA price (or an owner push), so a
   pool EMA can never author or drag the reported price, unlike `ClampedOracle`.
-- Fail-closed like `CheckedOracle`: no usable check price, no update. Owner (aave manager)
-  keeps `setPriceUnchecked`, `setCheckOracle`, `setMaxDiffBps`, `setSource`,
-  `setThresholdAdmin`.
+- Fail-closed like `CheckedOracle`: no usable check price (including one that rescales to 0),
+  no update. Owner (aave manager) keeps `setPriceUnchecked`, `setCheckOracle`, `setMaxDiffBps`,
+  `setSource`, `setThresholdAdmin`.
+- A price set by hand (`setPrice` / `setPriceUnchecked`) also moves the source cutoff to that
+  moment: a round published before the correction can't replace it. `setSource` refuses the
+  gate itself and keeps the cursor when the current source is reapplied.
 - `thresholdAdmin` = the TC emergency admin `0xaa7e0…0aa7e1` (runtime
   `EmergencyAdminAccount`, via `dispatcher.dispatchAsEmergencyAdmin`, TC majority): may
   set `maxDiffBps` (0–10000) and nothing else, so a band can be retuned without a
@@ -23,13 +26,20 @@ has to agree with Hydration's own market before it is stored.
   refused, but the stored price is served however old it is. A read-time max-age would
   revert or zero the price, and with no AaveOracle fallback that blocks borrows,
   withdrawals and liquidations on the asset and the 10044 peg (`MissingTargetPegOracle`).
-- Reads are a plain storage load, so a keeper has to poke:
-  `scripts/gated-oracle-keeper/` (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included), which also logs every round the
-  gate refuses — that log is the divergence alert.
+- USDT-quoted checks are `GatedQuoteAdapter`s: EMA × the gated USDT/USD, answering 0 (check
+  unavailable) while the USDT gate holds a newer round it would accept. A dependent gate can't
+  be poked against a quote about to move, whoever pokes it and in whatever order.
+- Reads are a plain storage load, so a keeper has to poke: `scripts/gated-oracle-keeper/`
+  (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included). It refuses to start without a valid,
+  non-empty `ORACLES`, bounds every receipt wait and replaces a stuck transaction at its nonce, and
+  logs every round the gate refuses. Being permissionless, a poke from anyone else is as good.
 - `scripts/gated-oracle-keeper/watch.mjs` (same image, separate service, no key) watches the gates
-  from the chain and posts to Discord on state changes: a newer in-band DIA round left unpoked past
-  `LAG_S` (keeper not keeping), a newer round the gate refuses (price frozen), keeper balance under
-  `MIN_BALANCE_ETH`, and the watcher itself unable to read the chain; recoveries post too.
+  from the chain and posts to Discord on state changes, per gate: `unpoked` (a round the gate
+  would accept has waited `LAG_S` since it first appeared for the current cursor — the clock
+  doesn't reset on newer publications), `refused` (price frozen), `check-down`, `source-down`,
+  `stale` (nothing newer for `MAX_STALE_S`, default 48 h — USDT/USD went 38 h), `unreadable`; plus
+  keeper balance under `MIN_BALANCE_ETH` and the watcher unable to read the chain. Problems
+  clear only when the cursor advances; recoveries post too.
 
 ## Feeds (pinned in `tasks/misc/deploy-gated-oracles-hydration.ts`)
 
@@ -134,10 +144,14 @@ converted at the accepted USDT/USD price. A Root dry run emitted 22 distinct
    deployer. The task deploys the USDT gate before its dependents, including for `--only`
    subsets. If a seed is temporarily ahead of chain time or outside its band, rerun once
    the source passes. Regenerate the proposal using these deployments.
-2. Include USDT/USD in the keeper's oracle list. The keeper checks it first so other
-   feeds can use a newly accepted quote in the same pass.
-3. Build and submit `dia-gated-oracles`; dry-run must show `AssetSourceUpdated` for all
-   28 reserves and the 10044 peg update.
+2. Set the keeper's and the watcher's `ORACLES` to every gate, USDT/USD included; the keeper
+   pokes it first so its dependents pass in the same pass.
+3. Build and submit `dia-gated-oracles` (Root). Its preflight refuses to build unless every
+   gate's owner, threshold admin, source, check, band and pusher, every adapter's legs, and
+   price parity match the spec. The aave-manager call goes through `utility.dispatchAsFallible`
+   + `dispatcher.dispatchEvmCall`, so an EVM revert fails the whole batch — the peg change
+   included; `dispatchAsAaveManager` would have recorded the failure and applied the rest.
+   Dry-run must show `AssetSourceUpdated` for all 28 reserves and the 10044 peg update.
 4. Update `markets/hydration` `ChainlinkAggregator` / `USDOracleAdapter` with the
    deployed addresses.
 
@@ -149,8 +163,10 @@ account is not an H160), so the net-asset-value route is closed; each share gets
 `GatedOracle` built only from what can't be moved cheaply:
 
 - source: `USDRoundAdapter` = day EMA of the share in the pool's other asset × that asset's
-  USD price (the USDC/USDT gate, or DIA's sUSDS/sUSDe rate). Its round is the USD leg's, so the
-  gate takes a new value when that leg updates.
+  USD price (the USDC/USDT gate, or DIA's sUSDS/sUSDe rate). The EMA has no round of its own, so
+  the adapter's round is the block: the gate can follow the EMA with the USD leg flat (USDT/USD
+  went 24 h median, 38 h max between updates). The keeper pokes these on a move of
+  `MIN_MOVE_BPS` (5) or every `HEARTBEAT_S` (6 h).
 - check: day EMA of the share in HOLLAR, as before but over a day.
 - They disagree only when the pool's day-long HOLLAR price disagrees with the other asset's
   USD price: a HOLLAR depeg, a bad sUSDS/sUSDe print (the raw rate feeds get a check this way),
@@ -171,6 +187,14 @@ account is not an H160), so the net-asset-value route is closed; each share gets
   gate freezes the share price until the EMA catches up; the TC can widen the band meanwhile.
 - The keeper pokes USDT/USD, USDC/USD, then the pool gates, so a pool follows its quote in the
   same pass. Fork rehearsal: a +10 % sUSDS print refused at 960 bps, AaveOracle unchanged.
+
+Fork rehearsal of the review fixes (finalized head 17,857,498, fresh fork, no rewinds): a
+reverting `setAssetSources` through the fallible path failed the batch with
+`dispatcher.EvmCallFailed` and left the 10044 peg alone, where the old path applied the peg;
+SPY's two setters fail together; both real proposals enact (28 `AssetSourceUpdated`); an ETH
+round at +4.95 % under the old USDT quote waits while USDT has a +1 % round pending and passes
+at 392 bps once USDT is poked; the keeper pokes only what moved; the watcher reports an
+unpoked DOT, a refused NEAR and a low balance and leaves the rest `ok`.
 
 Not covered: pools 112 / 113 peg to DIA sUSDS / sUSDe rate feeds (stableswap side, walk
 at `maxPegUpdate`); the HDX/USD DIA feed behind the GIGAHDX stHDX adapter; the HDX / BNC

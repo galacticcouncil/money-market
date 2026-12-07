@@ -274,6 +274,43 @@ async function aaveManagerCall({
   );
 }
 
+// The aave manager's account (runtime governance AaveManagerAccount); its EVM address is the first
+// 20 bytes. dispatchAsAaveManager records an inner failure in an event and returns Ok, and a
+// reverted evm.call is a successful dispatch, so neither stops a batchAll. This path does:
+// dispatchEvmCall turns the EVM exit reason into an error, dispatchAsFallible (Root only) forwards it.
+const AAVE_MANAGER_ACCOUNT =
+  "0xaa7e0000000000000000000000000000000aa7e0000000000000000000000000";
+
+async function aaveManagerFallibleCall({
+  from,
+  to,
+  data,
+  gasLimit = "100000",
+  gasPrice = "600000000",
+}) {
+  if (from.toLowerCase() !== AAVE_MANAGER_ACCOUNT.slice(0, 42)) {
+    throw new Error(`aaveManagerFallibleCall: from ${from} is not the aave manager`);
+  }
+  const api = await getApi();
+  return api.tx.utility.dispatchAsFallible(
+    { system: { Signed: AAVE_MANAGER_ACCOUNT } },
+    api.tx.dispatcher.dispatchEvmCall(
+      api.tx.evm.call(
+        from,
+        to,
+        data,
+        "0",
+        gasLimit.toString(),
+        gasPrice,
+        undefined,
+        undefined,
+        [],
+        []
+      )
+    )
+  );
+}
+
 module.exports = {
   generateProposal,
   generateProposalV2,
@@ -286,4 +323,5 @@ module.exports = {
   padAddress,
   account,
   aaveManagerCall,
+  aaveManagerFallibleCall,
 };

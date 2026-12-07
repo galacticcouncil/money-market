@@ -88,6 +88,7 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
 
         _requireInBand(price);
         _setPrice(price);
+        _afterManualPrice();
     }
 
     /// @notice Pushes `price` without consulting the check feed. Owner only;
@@ -95,6 +96,7 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     function setPriceUnchecked(int256 price) external override onlyOwner {
         (bool ok, uint256 check) = _checkPrice();
         uint80 roundId = _setPrice(price);
+        _afterManualPrice();
 
         emit PriceSetUnchecked(roundId, price, ok ? int256(check) : int256(0));
     }
@@ -181,6 +183,9 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     // internals
     // ---------------------------------------------------------------------
 
+    /// @dev Runs after a price set by hand — owner or pusher. No-op here.
+    function _afterManualPrice() internal virtual {}
+
     function _requireInBand(int256 price) internal view {
         if (!checked()) return;
         (bool ok, uint256 check) = _checkPrice();
@@ -204,7 +209,8 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
 
         try IHydraChainlinkOracle(feed).latestAnswer() returns (int256 answer) {
             if (answer <= 0) return (false, 0);
-            return (true, _scale(uint256(answer)));
+            uint256 scaled = _scale(uint256(answer));
+            return (scaled > 0, scaled);
         } catch {
             return (false, 0);
         }

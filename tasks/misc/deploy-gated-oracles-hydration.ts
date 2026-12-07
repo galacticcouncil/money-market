@@ -14,7 +14,7 @@ const ema10 = (a: number, b: number) =>
     .toString(16)
     .padStart(8, "0")}`;
 // runtime EmergencyAdminAccount (governance/mod.rs), EVM-truncated; MULTISIG_ADDRESS is not it
-const TC_EMERGENCY_ADMIN = "0xaa7e0000000000000000000000000000000aa7e1";
+export const TC_EMERGENCY_ADMIN = "0xaa7e0000000000000000000000000000000aa7e1";
 const USDT = 10;
 const USDC = 22;
 const TBTC = 1000765;
@@ -246,8 +246,12 @@ export const GATED_POOLS: PoolSpec[] = [
 export const gatedDeploymentName = (name: string) => `${name}-GatedOracle`;
 export const roundDeploymentName = (name: string) =>
   `${name}-ROUND-USDRoundAdapter`;
-export const checkDeploymentName = (name: string) =>
-  `${name}-CHECK-USDOracleAdapter`;
+// a USDT-quoted check waits while the USDT gate holds an eligible round (GatedQuoteAdapter);
+// a check over a fixed second leg is a plain product (USDOracleAdapter)
+export const checkContract = (s: GatedSpec) =>
+  s.xToUSD === "USDT" ? "GatedQuoteAdapter" : "USDOracleAdapter";
+export const checkDeploymentName = (s: GatedSpec) =>
+  `${s.checkName ?? s.name}-CHECK-${checkContract(s)}`;
 export const adapterDeploymentName = (name: string) =>
   `${name}-GATED-USDOracleAdapter`;
 
@@ -296,15 +300,12 @@ task(
           s.xToUSD === "USDT"
             ? (await hre.deployments.get(gatedDeploymentName("USDT"))).address
             : s.xToUSD;
-        const ref = await hre.deployments.deploy(
-          checkDeploymentName(s.checkName ?? s.name),
-          {
-            from: deployer,
-            contract: "USDOracleAdapter",
-            args: [s.check, quote],
-            log: true,
-          }
-        );
+        const ref = await hre.deployments.deploy(checkDeploymentName(s), {
+          from: deployer,
+          contract: checkContract(s),
+          args: [s.check, quote],
+          log: true,
+        });
         check = ref.address;
       }
 

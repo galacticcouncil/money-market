@@ -109,7 +109,8 @@ there at its `maxPegUpdate` (40 perbill/block ≈ 0.16 %/day at ~2.2 s blocks).
 The SPY/USD CheckedOracle `0x802893C9CDD5AaC833E52783DF39e572fe8f8538` (spy-mm listing)
 was deployed in unchecked mode (`checkOracle = 0`): its 100 bps band was inert and it
 stored every positive price the pusher sent. `tasks/proposals/spy-check-oracle.ts`
-switches the check on in place, as two aave-manager calls (Root or EconomicParameters).
+switches the check on in place, as two aave-manager calls on Root, each through
+`utility.dispatchAsFallible` + `dispatcher.dispatchEvmCall` so a revert in either fails both.
 AaveOracle source, pusher and stored price stay as they are.
 
 | | SPY |
