@@ -137,9 +137,40 @@ converted at the accepted USDT/USD price. A Root dry run emitted 22 distinct
 2. Include USDT/USD in the keeper's oracle list. The keeper checks it first so other
    feeds can use a newly accepted quote in the same pass.
 3. Build and submit `dia-gated-oracles`; dry-run must show `AssetSourceUpdated` for all
-   22 reserves and the 10044 peg update.
+   28 reserves and the 10044 peg update.
 4. Update `markets/hydration` `ChainlinkAggregator` / `USDOracleAdapter` with the
    deployed addresses.
+
+## HOLLAR stablepool shares (2-Pool-H*)
+
+The six HOLLAR stablepools were priced by their own 10-min share EMA in HOLLAR, HOLLAR taken
+at $1 — the chain EMA was the price. Their reserves can't be read from the EVM (a pool's
+account is not an H160), so the net-asset-value route is closed; each share gets a
+`GatedOracle` built only from what can't be moved cheaply:
+
+- source: `USDRoundAdapter` = day EMA of the share in the pool's other asset × that asset's
+  USD price (the USDC/USDT gate, or DIA's sUSDS/sUSDe rate). Its round is the USD leg's, so the
+  gate takes a new value when that leg updates.
+- check: day EMA of the share in HOLLAR, as before but over a day.
+- They disagree only when the pool's day-long HOLLAR price disagrees with the other asset's
+  USD price: a HOLLAR depeg, a bad sUSDS/sUSDe print (the raw rate feeds get a check this way),
+  or a pool held off for a day.
+
+| Reserve | Pool | Price leg | Band | Backtest max (60 d) |
+|---|---|---|---|---|
+| 2-Pool-HUSDC | 110 HOLLAR/aUSDC | gated USDC | 200 | 73 bps |
+| 2-Pool-HUSDT | 111 HOLLAR/aUSDT | gated USDT | 200 | 112 bps |
+| 2-Pool-HUSDS | 112 HOLLAR/sUSDS | DIA sUSDs/USD | 300 | 248 bps |
+| 2-Pool-HUSDe | 113 HOLLAR/sUSDe | DIA sUSDe/USD | 300 | 239 bps |
+| 2-Pool-HUSDC.wh | 114 HOLLAR/aUSDC | gated USDC | 200 | 69 bps |
+| 2-Pool-HUSDT.wh | 115 HOLLAR/aUSDT | gated USDT | 200 | 107 bps |
+
+- At enactment these prices step down 36–70 bps: in-pool HOLLAR sits ~0.3–0.4 % above $1, so
+  the HOLLAR-at-par valuation overstated the shares.
+- A real depeg of the other asset moves the source at once and the day EMA hours later, so the
+  gate freezes the share price until the EMA catches up; the TC can widen the band meanwhile.
+- The keeper pokes USDT/USD, USDC/USD, then the pool gates, so a pool follows its quote in the
+  same pass. Fork rehearsal: a +10 % sUSDS print refused at 960 bps, AaveOracle unchanged.
 
 Not covered: pools 112 / 113 peg to DIA sUSDS / sUSDe rate feeds (stableswap side, walk
 at `maxPegUpdate`); the HDX/USD DIA feed behind the GIGAHDX stHDX adapter; the HDX / BNC

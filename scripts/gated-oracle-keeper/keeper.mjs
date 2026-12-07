@@ -40,10 +40,11 @@ const oracles = await Promise.all(
     return { c, name: await c.description() };
   })
 );
-// Dependent gates read the last accepted USDT/USD round during their check.
-oracles.sort(
-  (a, b) => Number(b.name === "USDT/USD") - Number(a.name === "USDT/USD")
-);
+// USDT/USD first (other gates' checks read it), USDC/USD next, pool gates last: their source is
+// the USDC/USDT gate's latest round, so poking those first lets a pool follow in the same tick.
+const rank = (n) =>
+  n === "USDT/USD" ? 0 : n === "USDC/USD" ? 1 : n.startsWith("2-Pool-") ? 3 : 2;
+oracles.sort((a, b) => rank(a.name) - rank(b.name));
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 log(
   `keeper ${wallet.address}, ${oracles.length} oracles: ${oracles

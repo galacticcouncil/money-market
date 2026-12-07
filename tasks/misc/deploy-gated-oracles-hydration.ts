@@ -184,7 +184,68 @@ export const GATED_ADAPTERS: AdapterSpec[] = [
   },
 ];
 
+// HOLLAR stablepool shares, priced by the share in the pool's other asset × that asset's USD
+// price, gated by the share in HOLLAR (HOLLAR = $1). day EMAs: holding a pool off for a day is
+// what it would take to move either leg.
+const stableDay = (a: number, b: number) =>
+  `0x00000104737461626c657377${a.toString(16).padStart(8, "0")}${b
+    .toString(16)
+    .padStart(8, "0")}`;
+const HOLLAR = 222;
+
+type PoolSpec = {
+  name: string; // reserve symbol in markets/hydration
+  description: string;
+  replaces: string; // live AaveOracle source: the 10-min share-in-HOLLAR EMA
+  shareInX: string;
+  xToUSD: "USDC" | "USDT" | `0x${string}`; // a gate above, or DIA's rate feed
+  check: string;
+  maxDiffBps: number;
+};
+
+const pool = (
+  name: string,
+  id: number,
+  x: number,
+  xToUSD: PoolSpec["xToUSD"],
+  maxDiffBps: number
+): PoolSpec => ({
+  name,
+  description: `${name.replace("2-POOL", "2-Pool")}/USD`,
+  replaces: `0x00000102737461626c657377000000de${id
+    .toString(16)
+    .padStart(8, "0")}`,
+  shareInX: stableDay(x, id),
+  xToUSD,
+  check: stableDay(HOLLAR, id),
+  maxDiffBps,
+});
+
+export const GATED_POOLS: PoolSpec[] = [
+  pool("2-POOL-HUSDC", 110, 1003, "USDC", 200),
+  pool("2-POOL-HUSDT", 111, 1002, "USDT", 200),
+  // sUSDS / sUSDe: DIA's rate feeds, which the pools also peg to
+  pool(
+    "2-POOL-HUSDS",
+    112,
+    1000745,
+    "0x4b32bffc6acd751446e79e8687ef3815fd7924fd",
+    300
+  ),
+  pool(
+    "2-POOL-HUSDE",
+    113,
+    1000625,
+    "0x22cdea305cee63d082e79f8c5db939eecd0265d0",
+    300
+  ),
+  pool("2-POOL-HUSDC.WH", 114, 1021, "USDC", 200),
+  pool("2-POOL-HUSDT.WH", 115, 1023, "USDT", 200),
+];
+
 export const gatedDeploymentName = (name: string) => `${name}-GatedOracle`;
+export const roundDeploymentName = (name: string) =>
+  `${name}-ROUND-USDRoundAdapter`;
 export const checkDeploymentName = (name: string) =>
   `${name}-CHECK-USDOracleAdapter`;
 export const adapterDeploymentName = (name: string) =>
@@ -211,8 +272,11 @@ task(
     const adapters = GATED_ADAPTERS.filter(
       (a) => !wanted || wanted.has(a.name)
     );
+    const pools = GATED_POOLS.filter((p) => !wanted || wanted.has(p.name));
     if (wanted) {
       for (const a of adapters) wanted.add(a.gated);
+      for (const p of pools)
+        if (!p.xToUSD.startsWith("0x")) wanted.add(p.xToUSD);
       if (GATED_ORACLES.some((s) => wanted.has(s.name) && s.xToUSD === "USDT"))
         wanted.add("USDT");
     }
@@ -301,6 +365,49 @@ task(
         `${a.name.padEnd(12)} USDOracleAdapter ${dep.address} answer ${bn8(
           now
         )} vs live ${bn8(old)} (${dev >= 0 ? "+" : ""}${dev.toFixed(1)} bps)`
+      );
+    }
+
+    for (const p of pools) {
+      const xToUSD = p.xToUSD.startsWith("0x")
+        ? p.xToUSD
+        : (await hre.deployments.get(gatedDeploymentName(p.xToUSD))).address;
+      const round = await hre.deployments.deploy(roundDeploymentName(p.name), {
+        from: deployer,
+        contract: "USDRoundAdapter",
+        args: [p.shareInX, xToUSD, p.description],
+        log: true,
+      });
+      const dep = await hre.deployments.deploy(gatedDeploymentName(p.name), {
+        from: deployer,
+        contract: "GatedOracle",
+        args: [
+          p.description,
+          1,
+          owner,
+          round.address,
+          p.check,
+          p.maxDiffBps,
+          thresholdAdmin,
+        ],
+        log: true,
+      });
+      const oracle = await hre.ethers.getContractAt("GatedOracle", dep.address);
+      const [answer, [ok, checkPrice], old] = await Promise.all([
+        oracle.latestAnswer(),
+        oracle.checkPrice(),
+        (await hre.ethers.getContractAt(FEED_ABI, p.replaces)).latestAnswer(),
+      ]);
+      const dev = ok ? (Number(answer) / Number(checkPrice) - 1) * 1e4 : NaN;
+      const step = (Number(answer) / Number(old) - 1) * 1e4;
+      console.log(
+        `${p.name.padEnd(15)} GatedOracle ${dep.address} answer ${bn8(
+          answer
+        )} check ${ok ? bn8(checkPrice) : "UNAVAILABLE"} ${
+          ok ? `${dev >= 0 ? "+" : ""}${dev.toFixed(0)} bps` : ""
+        } band ${p.maxDiffBps} | live source ${bn8(old)} (${
+          step >= 0 ? "+" : ""
+        }${step.toFixed(0)} bps)`
       );
     }
   });

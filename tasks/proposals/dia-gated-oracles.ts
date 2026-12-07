@@ -26,6 +26,7 @@ import ProposalDecoder from "../../helpers/proposal-decoder";
 import {
   GATED_ORACLES,
   GATED_ADAPTERS,
+  GATED_POOLS,
   gatedDeploymentName,
   adapterDeploymentName,
 } from "../misc/deploy-gated-oracles-hydration";
@@ -79,6 +80,13 @@ task(
       symbol: a.name,
       expected: a.replaces,
       next: (await hre.deployments.get(adapterDeploymentName(a.name))).address,
+    });
+  }
+  for (const p of GATED_POOLS) {
+    rows.push({
+      symbol: p.name,
+      expected: p.replaces,
+      next: (await hre.deployments.get(gatedDeploymentName(p.name))).address,
     });
   }
 
