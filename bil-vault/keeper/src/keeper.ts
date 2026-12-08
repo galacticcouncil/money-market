@@ -6,6 +6,8 @@ import {
   type WalletClient,
   type Address,
   type Chain,
+  BaseError,
+  ContractFunctionRevertedError,
   formatEther,
   keccak256,
   toHex,
@@ -33,6 +35,8 @@ const NFTState = {
   PrincipalWithdrawalRequested: 3,
   Redeemed: 4,
 } as const;
+
+const STATE_NAMES = ['Active', 'YieldWithdrawalRequested', 'YieldClaimed', 'PrincipalWithdrawalRequested', 'Redeemed'];
 
 // ─── Vault ABI (only the functions the keeper needs) ─────────────────────────
 
@@ -63,6 +67,23 @@ const VAULT_ABI = [
       { name: 'depositTime', type: 'uint256' },
       { name: 'maturityTime', type: 'uint256' },
       { name: 'state', type: 'uint8' },
+    ],
+  },
+  {
+    name: 'positions',
+    type: 'function',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'uint256' }],
+    outputs: [
+      { name: 'tokenId', type: 'uint256' },
+      { name: 'principal', type: 'uint256' },
+      { name: 'apyWad', type: 'uint256' },
+      { name: 'depositTime', type: 'uint256' },
+      { name: 'maturityTime', type: 'uint256' },
+      { name: 'yieldStartTime', type: 'uint256' },
+      { name: 'state', type: 'uint8' },
+      { name: 'yieldCapped', type: 'bool' },
+      { name: 'pendingYield', type: 'uint256' },
     ],
   },
   {
@@ -189,52 +210,24 @@ const POSITION_POOL_ABI = [
     inputs: [{ name: 'positionIndex', type: 'uint256' }],
     outputs: [{ name: '', type: 'address' }],
   },
-  {
-    name: 'asset',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [],
-    outputs: [{ name: '', type: 'address' }],
-  },
 ] as const;
 
-const ERC20_BALANCE_ABI = [
-  {
-    name: 'balanceOf',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [{ name: 'account', type: 'address' }],
-    outputs: [{ name: '', type: 'uint256' }],
-  },
+// indexed by the NFTState each call advances from
+const DECENTRAL_STEPS = [
+  'requestYieldWithdrawal',
+  'executeYieldWithdrawal',
+  'requestPrincipalWithdrawal',
+  'executePrincipalWithdrawal',
 ] as const;
+type DecentralStep = (typeof DECENTRAL_STEPS)[number];
 
-const DECENTRAL_ABI = [
-  {
-    name: 'getYieldWithdrawalRequest',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [{ name: '_tokenId', type: 'uint256' }],
-    outputs: [
-      { name: 'amount', type: 'uint256' },
-      { name: 'requestTimestamp', type: 'uint256' },
-      { name: 'exists', type: 'bool' },
-      { name: 'approved', type: 'bool' },
-    ],
-  },
-  {
-    name: 'getPrincipalWithdrawalRequest',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [{ name: '_tokenId', type: 'uint256' }],
-    outputs: [
-      { name: 'amount', type: 'uint256' },
-      { name: 'requestTimestamp', type: 'uint256' },
-      { name: 'availableTimestamp', type: 'uint256' },
-      { name: 'exists', type: 'bool' },
-      { name: 'approved', type: 'bool' },
-    ],
-  },
-] as const;
+const DECENTRAL_ABI = DECENTRAL_STEPS.map((name) => ({
+  name,
+  type: 'function',
+  stateMutability: 'nonpayable',
+  inputs: [{ name: '_tokenId', type: 'uint256' }],
+  outputs: [],
+} as const));
 
 // ─── Keeper class ────────────────────────────────────────────────────────────
 
@@ -244,7 +237,6 @@ export class BILKeeper {
   private account: ReturnType<typeof privateKeyToAccount>;
   private vaultAddress: Address;
   private hadClaimRole: boolean | undefined;
-  private hollarAddress: Address | undefined;
 
   constructor() {
     this.account = privateKeyToAccount(CONFIG.PRIVATE_KEY);
@@ -428,106 +420,77 @@ export class BILKeeper {
 
     const [tokenId, principal, , , maturityTime, state] = position;
 
-    // Skip redeemed positions
     if (state === NFTState.Redeemed) return;
 
     const maturity = Number(maturityTime);
+    if (state === NFTState.Active && nowSeconds < maturity) return;
 
-    // Active + matured -> should process
-    if (state === NFTState.Active && nowSeconds >= maturity) {
-      console.log(`  Position ${index} (token ${tokenId}): Active & matured, calling processPosition()...`);
-      await this.tryProcessPosition(index);
-
-      // Off-chain monitoring: alert if a position has been past maturity
-      // for too long. There is no on-chain stale recognition path anymore —
-      // try/catch + UUPS upgrade handles a broken Decentral pool. This alert
-      // exists so an operator can investigate if a position is stuck.
-      const cutoff = maturity + CONFIG.STALE_THRESHOLD_SECONDS;
-      if (nowSeconds > cutoff) {
-        const hours = Math.floor((nowSeconds - maturity) / 3600);
-        console.warn(`  WARNING: Position ${index} is ${hours}h past maturity!`);
-        await this.sendAlert(
-          `Stuck position (Active past maturity): index=${index}, tokenId=${tokenId}, ` +
-            `principal=${formatEther(principal)}, hours past maturity: ${hours}`
-        );
+    const stateName = STATE_NAMES[state];
+    const waiting = await this.decentralWaiting(index, tokenId, state);
+    if (waiting) {
+      console.log(`  Position ${index} (token ${tokenId}): state=${stateName}, waiting on Decentral (${waiting})`);
+    } else {
+      console.log(`  Position ${index} (token ${tokenId}): state=${stateName}, calling pokeDecentral()...`);
+      // principal came back: recycle it into the pool before the next piece needs paying
+      const ok = await this.tryProcessPosition(index);
+      if (ok && state === NFTState.PrincipalWithdrawalRequested && (await this.positionState(index)) === NFTState.Redeemed) {
+        await this.maybePokeQueue();
       }
-      return;
     }
 
-    // In any intermediate withdrawal state -> try to advance
-    if (
-      state === NFTState.YieldWithdrawalRequested ||
-      state === NFTState.YieldClaimed ||
-      state === NFTState.PrincipalWithdrawalRequested
-    ) {
-      const stateNames = ['Active', 'YieldWithdrawalRequested', 'YieldClaimed', 'PrincipalWithdrawalRequested'];
-      // the vault try/catches every Decentral call, so an unready step still "succeeds" as a
-      // paid no-op. only send when Decentral says the step can progress
-      const waiting = await this.decentralWaiting(index, tokenId, state, nowSeconds);
-      if (waiting) {
-        console.log(`  Position ${index} (token ${tokenId}): state=${stateNames[state]}, waiting on Decentral (${waiting})`);
-      } else {
-        console.log(
-          `  Position ${index} (token ${tokenId}): state=${stateNames[state]}, calling processPosition()...`
-        );
-        // principal came back: recycle it into the pool before the next piece needs paying
-        const ok = await this.tryProcessPosition(index);
-        if (ok && state === NFTState.PrincipalWithdrawalRequested && (await this.positionState(index)) === NFTState.Redeemed) {
-          await this.maybePokeQueue();
-        }
-      }
-
-      // Off-chain monitoring (see comment above on the Active branch).
-      const cutoff = maturity + CONFIG.STALE_THRESHOLD_SECONDS;
-      if (nowSeconds > cutoff) {
-        const hours = Math.floor((nowSeconds - maturity) / 3600);
-        console.warn(
-          `  WARNING: Position ${index} stuck in state ${stateNames[state]} for ${hours}h past maturity`
-        );
-        await this.sendAlert(
-          `Stuck position: index=${index}, tokenId=${tokenId}, state=${stateNames[state]}, ` +
-            `principal=${formatEther(principal)}, hours past maturity: ${hours}`
-        );
-      }
-      return;
+    // Off-chain monitoring: alert if a position has been past maturity
+    // for too long. There is no on-chain stale recognition path anymore —
+    // try/catch + UUPS upgrade handles a broken Decentral pool. This alert
+    // exists so an operator can investigate if a position is stuck.
+    const cutoff = maturity + CONFIG.STALE_THRESHOLD_SECONDS;
+    if (nowSeconds > cutoff) {
+      const hours = Math.floor((nowSeconds - maturity) / 3600);
+      console.warn(`  WARNING: Position ${index} stuck in state ${stateName} for ${hours}h past maturity`);
+      await this.sendAlert(
+        `Stuck position: index=${index}, tokenId=${tokenId}, state=${stateName}, ` +
+          `principal=${formatEther(principal)}, hours past maturity: ${hours}` +
+          (waiting ? `, waiting on Decentral: ${waiting}` : '')
+      );
     }
   }
 
-  /// Returns why the next Decentral step can't progress yet, or null if it can.
-  private async decentralWaiting(
-    index: number,
-    tokenId: bigint,
-    state: number,
-    nowSeconds: number,
-  ): Promise<string | null> {
+  /// pokeDecentral try/catches every Decentral call, so a step Decentral rejects still lands as a
+  /// paid no-op. Replays that call from the vault and returns the revert reason, or null if it passes.
+  private async decentralWaiting(index: number, tokenId: bigint, state: number): Promise<string | null> {
+    const step = await this.nextDecentralStep(index, state);
+    if (!step) return null;
     const pool = (await this.publicClient.readContract({
       address: this.vaultAddress,
       abi: POSITION_POOL_ABI,
       functionName: 'positionPool',
       args: [BigInt(index)],
     })) as Address;
-    if (state === NFTState.YieldWithdrawalRequested) {
-      const [amount, , exists, approved] = (await this.publicClient.readContract({
+    try {
+      await this.publicClient.simulateContract({
+        account: this.vaultAddress,
         address: pool,
         abi: DECENTRAL_ABI,
-        functionName: 'getYieldWithdrawalRequest',
+        functionName: step,
         args: [tokenId],
-      })) as readonly [bigint, bigint, boolean, boolean];
-      if (exists && !approved) return 'yield withdrawal not approved';
-      return exists ? this.poolShort(pool, amount) : null;
+      });
+      return null;
+    } catch (err) {
+      const revert = err instanceof BaseError ? err.walk((e) => e instanceof ContractFunctionRevertedError) : null;
+      const reason = revert instanceof ContractFunctionRevertedError ? revert.reason : undefined;
+      return `${step}: ${reason ?? (err instanceof BaseError ? err.shortMessage : String(err))}`;
     }
-    if (state === NFTState.PrincipalWithdrawalRequested) {
-      const [amount, , availableAt, exists, approved] = (await this.publicClient.readContract({
-        address: pool,
-        abi: DECENTRAL_ABI,
-        functionName: 'getPrincipalWithdrawalRequest',
-        args: [tokenId],
-      })) as readonly [bigint, bigint, bigint, boolean, boolean];
-      if (exists && !approved) return 'principal withdrawal not approved';
-      if (exists && nowSeconds < Number(availableAt)) return `principal available at ${new Date(Number(availableAt) * 1000).toISOString()}`;
-      if (exists) return this.poolShort(pool, amount);
+  }
+
+  /// First Decentral call pokeDecentral makes from this state; null when the vault advances without one.
+  private async nextDecentralStep(index: number, state: number): Promise<DecentralStep | null> {
+    if (state === NFTState.Active) {
+      const [, , , , , , , yieldCapped, pendingYield] = (await this.readContract('positions', [BigInt(index)])) as readonly [
+        bigint, bigint, bigint, bigint, bigint, bigint, number, boolean, bigint,
+      ];
+      // capped with zero yield: the vault skips straight to YieldClaimed on its own
+      return yieldCapped && pendingYield === 0n ? null : 'requestYieldWithdrawal';
     }
-    return null;
+    return DECENTRAL_STEPS[state] ?? null;
   }
 
   private async tryProcessPosition(index: number): Promise<boolean> {
@@ -536,8 +499,8 @@ export class BILKeeper {
       console.log(`    pokeDecentral(${index}) succeeded`);
       return true;
     } catch (err) {
-      // Expected: Decentral may not have approved the withdrawal yet
-      console.log(`    pokeDecentral(${index}) reverted (may need Decentral approval)`);
+      // decentral rejections are filtered out above; this is the drift breaker, a pause or the rpc
+      console.log(`    pokeDecentral(${index}) failed: ${err instanceof BaseError ? err.shortMessage : err}`);
       return false;
     }
   }
@@ -545,23 +508,6 @@ export class BILKeeper {
   private async positionState(index: number): Promise<number> {
     const position = (await this.readContract('getPosition', [BigInt(index)])) as readonly unknown[];
     return Number(position[5]);
-  }
-
-  /// Decentral pays from its own HOLLAR balance; an approved request it can't fund
-  /// is still a paid no-op, so wait for liquidity instead of poking.
-  private async poolShort(pool: Address, amount: bigint): Promise<string | null> {
-    this.hollarAddress ??= (await this.publicClient.readContract({
-      address: this.vaultAddress,
-      abi: POSITION_POOL_ABI,
-      functionName: 'asset',
-    })) as Address;
-    const balance = (await this.publicClient.readContract({
-      address: this.hollarAddress,
-      abi: ERC20_BALANCE_ABI,
-      functionName: 'balanceOf',
-      args: [pool],
-    })) as bigint;
-    return balance < amount ? `pool holds ${formatEther(balance)} HOLLAR, needs ${formatEther(amount)}` : null;
   }
 
   // ─── Contract helpers ────────────────────────────────────────────────
