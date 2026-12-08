@@ -42,3 +42,11 @@ settle: loop.configureIntents(0, 2) enacted as governance at #17807479; each ste
 startUnwinds after the de-lever: request #4 starts, queueUnwind 4 → 5, [{"requestId": "4", "collateralOwed": "981000463710632381", "debtShare": "0"}] (a headroom exit at 75% LTV), tx 0x1a635001cbc4683193054b9f0d804dc0b52d7e9c31a55564c411c21db2116f9e
   its surplus sold (56.52 aPRIME), pokeSettle → RedeemSettled [{"requestId": "4", "collateral": "981000463710632381"}]; queue 5/5/8; LTV 76.79%, inside the band
   claim(4, owner, max) delivered by the keeper: 0.981000463710632381 GIGAETH to the owner, request closed; a further rebalance simulates to zero work
+
+deposit cap: a second fork of tarn at #17923103 (0x5ce3284c4aeacf966d8c99312a1feed0d9d90816dadab017678c88f0f2e2a5a0), spec 463
+  the impl rebuilt with the cap change: 0x74feD763FbE911634B02C139A10820c9d9fdF9BD #17923106 gas 9039102, 24469 bytes,
+  codehash 0xcb13b7cfaaefb4104b996f4f50ed93b02f9aa0f5267ec6eff323a24a445c6080; the same upgradeTo call bytes, enacted as Root at #17923107
+  before: tvlCap 44.4000, totalAssets 44.4000, owed 1.0792, waiting shares 13.9457 → room 0; a 1 GIGAETH deposit reverts ExceedsTvlCap
+  after: stayingAssets 29.3751, room 15.0249; the 1 GIGAETH deposit lands (gas 950921): totalAssets 45.4000, stayingAssets 30.3751,
+  LTV 85.06% → 83.14%, debt unchanged at 53,914.52
+  the keeper's rebalance at 83.14% starts a de-lever (deleverTarget 5,281.14 HOLLAR); a further deposit reverts DeleverPending
