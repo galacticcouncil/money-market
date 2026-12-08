@@ -97,6 +97,9 @@ def position (s : State) (i : Nat) := s.positions[i]?.getD {}
 def request (s : State) (i : Nat) := s.requests[i]?.getD {}
 def activeSupply (s : State) := s.supply - s.queued
 def activeAssets (s : State) := s.assets - s.owed
+-- the cap's basis: started and settled exits are owed, waiting shares leave at the deposit price, rounded down
+def stayingAssets (s : State) :=
+  if activeSupply s == 0 then activeAssets s else activeAssets s - activeAssets s * s.pending / activeSupply s
 def toAssets (s : State) (n : Nat) :=
   if activeSupply s == 0 then n else n * activeAssets s / activeSupply s
 def special (i : Nat) := i == vaultId || i == fundId || i == zeroId
@@ -460,7 +463,7 @@ def rawRunCall (input : State) (action : Action) : Result := do
     if b == fundId then throw 10
     s := checkpoint s zeroId b
     if s.supply == 0 && caller != 0 then throw 5
-    if s.assets + n > s.tvlCap then throw 6
+    if stayingAssets s + n > s.tvlCap then throw 6
     let supply := activeSupply s
     if supply == 0 && n ≤ 1000 then throw 7
     if supply != 0 && activeAssets s == 0 then throw 8

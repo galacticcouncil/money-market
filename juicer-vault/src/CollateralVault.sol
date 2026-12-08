@@ -240,6 +240,16 @@ contract CollateralVault is
         return assets > totalQueuedCollateral ? assets - totalQueuedCollateral : 0;
     }
 
+    /// @notice the tvl cap's basis: assets of the holders who stay, net of started and waiting exits
+    function stayingAssets() external view returns (uint256) {
+        return _stayingAssets(_activeAssets(), totalSupply() - totalQueuedShares);
+    }
+
+    // waiting shares leave at the deposit price, rounded down; a request is final
+    function _stayingAssets(uint256 active, uint256 supply) internal view returns (uint256) {
+        return supply == 0 ? active : active - active * pendingWithdrawalShares / supply;
+    }
+
     function asset() external view returns (address) {
         return address(collateral);
     }
@@ -266,13 +276,12 @@ contract CollateralVault is
         if (totalSupply() == 0 && !hasRole(ADMIN_ROLE, _depositCaller())) revert BootstrapRequired();
         // one aToken balanceOf for both the cap check and share pricing
         uint256 totalA = totalAssets();
-        if (totalA + assets > tvlCap) revert ExceedsTvlCap();
-
+        uint256 active = totalA - totalQueuedCollateral;
         uint256 supply = totalSupply() - totalQueuedShares;
-        shares = _previewShares(assets, totalA - totalQueuedCollateral, supply);
+        if (_stayingAssets(active, supply) + assets > tvlCap) revert ExceedsTvlCap();
+        shares = _previewShares(assets, active, supply);
         // Round in the depositor's favor without diluting existing holders.
-        uint256 minimumAssets = totalA + (supply == 0 ? assets
-            : Math.ceilDiv(shares * (totalA - totalQueuedCollateral), supply));
+        uint256 minimumAssets = totalA + (supply == 0 ? assets : Math.ceilDiv(shares * active, supply));
         if (totalSupply() == 0) _mint(DEAD_ADDRESS, DEAD_SHARES);
         _mint(receiver, shares);
 
@@ -538,7 +547,7 @@ contract CollateralVault is
         uint256 lt = synthLtBps();
         uint256 required = SyntheticFloor.buffered(debt, lt);
         // refill the 50bp buffer only once half of it is used, not on every wei of interest
-        if (syntheticSupplied >= Math.mulDiv(debt, BPS * 10025, lt * 10000, Math.Rounding.Up)) {
+        if (syntheticSupplied >= Math.ceilDiv(debt * (BPS * 10025), lt * 10000)) {
             emit SyntheticPegMaintained(0);
             return 0;
         }

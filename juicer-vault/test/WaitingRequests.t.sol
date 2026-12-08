@@ -14,7 +14,7 @@ import {MockDispatch} from "./mocks/MockDispatch.sol";
 import {Artifacts} from "./helpers/Artifacts.t.sol";
 
 // the mainnet jETH band: max LTV 80%, LT 85%, 500/1000/800 → target 75%, re-lever below 65%, de-lever above 83%
-contract RebalanceWaitingRequestsTest is Test {
+abstract contract WaitingRequestsFixture is Test {
     event Rebalanced(uint256 ltvBefore, uint256 ltvAfter);
     event UnwindStarted(uint256 indexed requestId, uint256 collateralOwed, uint256 debtShare);
 
@@ -170,7 +170,9 @@ contract RebalanceWaitingRequestsTest is Test {
         }
         revert("settlement did not finish");
     }
+}
 
+contract RebalanceWaitingRequestsTest is WaitingRequestsFixture {
     function test_deleverStartsWhileRequestWaits() public {
         uint256 id = _request(alice);
         uint256 waiting = vault.pendingWithdrawalShares();
@@ -364,5 +366,159 @@ contract RebalanceWaitingRequestsTest is Test {
         _grind(400);
         vm.prank(alice);
         assertGt(vault.claim(id, alice, type(uint256).max), 0, "the waiting exit completes after");
+    }
+}
+
+contract DepositCapWaitingRequestsTest is WaitingRequestsFixture {
+    address carol = makeAddr("carol");
+
+    function _depositOnly(address who, uint256 amount) internal returns (uint256 shares) {
+        eth.mint(who, amount);
+        vm.startPrank(who);
+        eth.approve(address(vault), amount);
+        shares = vault.deposit(amount, who);
+        vm.stopPrank();
+    }
+
+    function _expectDepositRevert(address who, uint256 amount, bytes4 reason) internal {
+        eth.mint(who, amount);
+        vm.startPrank(who);
+        eth.approve(address(vault), amount);
+        vm.expectRevert(reason);
+        vault.deposit(amount, who);
+        vm.stopPrank();
+    }
+
+    function _basis() internal view returns (uint256 active, uint256 supply, uint256 pending) {
+        active = vault.totalAssets() - vault.totalQueuedCollateral();
+        supply = vault.totalSupply() - vault.totalQueuedShares();
+        pending = vault.pendingWithdrawalShares();
+    }
+
+    function _start(uint256 id) internal {
+        vm.warp(vault.unwindEligibleAt(id));
+        vault.startUnwinds(8);
+        assertEq(vault.queueUnwind(), id + 1);
+    }
+
+    function test_roomFreesAtRequestAndHoldsThroughStartSettleAndClaim() public {
+        vault.setTvlCap(vault.totalAssets());
+        assertEq(vault.stayingAssets(), vault.tvlCap(), "at the cap, nothing leaving");
+        _expectDepositRevert(bob, 1, CollateralVault.ExceedsTvlCap.selector);
+
+        uint256 id = _request(alice);
+        (uint256 active, uint256 supply, uint256 pending) = _basis();
+        uint256 room = vault.tvlCap() - vault.stayingAssets();
+        assertEq(vault.stayingAssets(), active - active * pending / supply, "waiting shares at the deposit price");
+        assertApproxEqAbs(room, 2e18, 2, "alice's room frees at request time");
+        _depositOnly(bob, room);
+        uint256 waiting = vault.stayingAssets();
+        assertApproxEqAbs(waiting, vault.tvlCap(), 1, "and bob fills it");
+
+        _start(id);
+        (,, uint256 owed,,,,,,) = vault.redemptions(id);
+        uint256 started = vault.stayingAssets();
+        assertEq(vault.totalQueuedCollateral(), owed);
+        assertEq(started, vault.totalAssets() - owed, "a started exit leaves through its owed collateral");
+        assertApproxEqAbs(started, waiting, 1, "starting moves the exit between buckets");
+
+        _grind(400);
+        (,,,,,, uint256 settled,,) = vault.redemptions(id);
+        assertEq(settled, owed, "settled, unclaimed");
+        assertEq(vault.stayingAssets(), started, "settling moves collateral, not the basis");
+
+        vm.prank(alice);
+        vault.claim(id, alice, type(uint256).max);
+        assertEq(vault.totalQueuedCollateral(), 0);
+        assertEq(vault.stayingAssets(), started, "the claim pays out what had already left");
+    }
+
+    function test_eachExitCountsOnceWhateverItsState() public {
+        _deposit(bob, 1e18);
+        _deposit(carol, 1e18);
+        uint256 c = _request(carol);
+        _start(c);
+        _grind(400);
+        uint256 b = _request(bob);
+        _start(b);
+        uint256 a = _request(alice);
+
+        (uint256 active, uint256 supply, uint256 pending) = _basis();
+        (,, uint256 owedC,,,,,,) = vault.redemptions(c);
+        (,, uint256 owedB,,,,,,) = vault.redemptions(b);
+        assertEq(vault.totalQueuedCollateral(), owedB + owedC, "settled-unclaimed and started, once each");
+        assertEq(
+            pending, vault.balanceOf(address(vault)) - vault.totalQueuedShares(), "waiting is the rest of the escrow"
+        );
+        uint256 staying = vault.stayingAssets();
+        assertEq(staying, active - active * pending / supply);
+        assertApproxEqAbs(staying, 10e18, 2, "only the 10 ETH that stays counts");
+
+        _start(a);
+        assertApproxEqAbs(vault.stayingAssets(), staying, 1, "start");
+        vm.prank(carol);
+        vault.claim(c, carol, type(uint256).max);
+        assertApproxEqAbs(vault.stayingAssets(), staying, 1, "claim");
+        _grind(400);
+        assertApproxEqAbs(vault.stayingAssets(), staying, 1, "settle");
+        vm.prank(bob);
+        vault.claim(b, bob, type(uint256).max);
+        vm.prank(alice);
+        vault.claim(a, alice, type(uint256).max);
+        assertApproxEqAbs(vault.stayingAssets(), vault.totalAssets(), 1, "everyone left is staying");
+        assertApproxEqAbs(vault.totalAssets(), 10e18, 2);
+    }
+
+    function test_refillAtTheCapLowersLtvWithoutBorrowing() public {
+        vault.setTvlCap(vault.totalAssets());
+        _request(alice);
+        pool.setPrice(address(eth), 2_500e18);
+        assertGt(_ltv(), 8300, "over the de-lever point, nothing started yet");
+        uint256 room = vault.tvlCap() - vault.stayingAssets();
+        assertApproxEqAbs(room, 2e18, 2);
+        uint256 debt = hollarDebt.balanceOf(address(vault));
+        uint256 ltv = _ltv();
+
+        _depositOnly(bob, room);
+        assertEq(hollarDebt.balanceOf(address(vault)), debt, "a deposit never borrows");
+        assertLt(_ltv(), ltv);
+        assertGt(_ltv(), 7500, "still above the target");
+        assertLe(_ltv(), 8300, "and inside the band");
+        _expectDepositRevert(carol, 2, CollateralVault.ExceedsTvlCap.selector);
+
+        assertEq(vault.rebalance(), 0, "inside the band, above target: nothing to do");
+        assertEq(hollarDebt.balanceOf(address(vault)), debt, "the credit waits above the target");
+        assertEq(vault.reinvestAssets(), room);
+    }
+
+    function test_depositsStillWaitOutARunningDelever() public {
+        _request(alice);
+        pool.setPrice(address(eth), 2_600e18);
+        vault.rebalance();
+        assertGt(vault.deleverTarget(), 0);
+        assertGt(vault.tvlCap(), vault.stayingAssets() + 1e18, "room is not the obstacle");
+        _expectDepositRevert(bob, 1e18, CollateralVault.DeleverPending.selector);
+
+        _grind(400);
+        assertGt(_depositOnly(bob, 1e18), 0, "deposits reopen once it settled");
+    }
+
+    function test_capEdgeRoundsTheLeavingSideDown() public {
+        aEth.mint(address(vault), uint256(1e18) / 3);
+        vm.prank(alice);
+        vault.requestRedeem(1e18 + 1, alice);
+        (uint256 active, uint256 supply, uint256 pending) = _basis();
+        assertGt(mulmod(active, pending, supply), 0, "the waiting value has a fraction");
+        uint256 staying = vault.stayingAssets();
+        assertEq(staying, active - active * pending / supply, "the leaving side rounds down");
+        assertGt(staying * supply, active * (supply - pending), "so the basis rounds up");
+
+        vault.setTvlCap(staying + 1e18);
+        _expectDepositRevert(bob, 1e18 + 1, CollateralVault.ExceedsTvlCap.selector);
+        _depositOnly(bob, 1e18);
+        vault.setTvlCap(vault.stayingAssets());
+        _expectDepositRevert(carol, 1, CollateralVault.ExceedsTvlCap.selector);
+        vault.setTvlCap(vault.stayingAssets() + 1);
+        assertGt(_depositOnly(carol, 1), 0, "the last wei of room is usable");
     }
 }

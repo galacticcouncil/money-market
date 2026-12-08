@@ -159,6 +159,21 @@ contract LeanMarketStatefulParityTest is LeanStatefulParityTest {
         _record([uint256(998), 0, 0, fixture, step - 1], 0, 0);
     }
 
+    function _capCountsWhoStays() internal {
+        assertGt(vault.pendingWithdrawalShares(), 0);
+        _act(8, 0, 0, 0, 0);
+        uint256 cap = vault.tvlCap();
+        uint256 staying = vault.stayingAssets();
+        uint256 wallet = vault.walletOf(actors[1]);
+        _act(29, 0, 0, 0, staying);
+        _act(0, 1, 0, 1, 1);
+        assertEq(vault.walletOf(actors[1]), wallet, "no room past the staying assets");
+        _act(29, 0, 0, 0, staying + 1e15);
+        _act(0, 1, 0, 1, 1e15);
+        assertGt(vault.walletOf(actors[1]), wallet, "the room the waiting requests left takes a deposit");
+        _act(29, 0, 0, 0, cap);
+    }
+
     function _campaign(uint256 seed, uint256 depth, bool wide) internal virtual override {
         tracePath = string.concat("formal/.stateful/market-", vm.toString(seed), ".jsonl");
         vm.writeFile(tracePath, ""); random = seed; step = 0;
@@ -196,6 +211,7 @@ contract LeanMarketStatefulParityTest is LeanStatefulParityTest {
         _act(23, 2, 0, 0, 0);
         _act(4, 0, 0, 0, 1e18);
         if (wide) for (uint256 i; i < 70; ++i) _act(4, 1, 1, 0, 1e15 + i);
+        _capCountsWhoStays();
         _act(10, 0, 0, 0, 10);
         _act(5, 0, 0, 0, 100);
         _act(12, 0, 0, 0, 4000);

@@ -11,10 +11,10 @@ def vaultDepositBody : BodyBinding := {
   selector := 0x6e553f65
   source := "src/CollateralVault.sol"
   functionName := "deposit"
-  astSha256 := "83d234dfb6db585ba81befbd61bdcf64662084355eb24bd2bb622df81f2e85b0"
+  astSha256 := "1c5527e1b1c3dba57a42f2577f446910866b44eea1eb2ca7537b35ac81af5946"
   parameterCount := 2
   returnCount := 1
-  statementCount := 21
+  statementCount := 22
   trace := [
     ⟨.block, "begin", 0⟩,
     ⟨.branch, "if", 1⟩,
@@ -40,10 +40,12 @@ def vaultDepositBody : BodyBinding := {
     ⟨.revert, "BootstrapRequired", 2⟩,
     ⟨.bind, "totalA", 1⟩,
     ⟨.call, "totalAssets", 1⟩,
-    ⟨.branch, "if", 1⟩,
-    ⟨.revert, "ExceedsTvlCap", 2⟩,
+    ⟨.bind, "active", 1⟩,
     ⟨.bind, "supply", 1⟩,
     ⟨.call, "totalSupply", 1⟩,
+    ⟨.branch, "if", 1⟩,
+    ⟨.call, "_stayingAssets", 1⟩,
+    ⟨.revert, "ExceedsTvlCap", 2⟩,
     ⟨.write, "shares", 1⟩,
     ⟨.call, "_previewShares", 1⟩,
     ⟨.bind, "minimumAssets", 1⟩,

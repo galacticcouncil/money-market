@@ -198,7 +198,9 @@ the original compound body, and proves opcode 24 from its pre-state invariant al
 `PublicRequestPreparation.lean` and `PublicRequestProofs.lean` prove request append and funded-unit
 splitting, then compose checkpointing, allowance spending and escrow transfers into opcode 4.
 `PublicDepositProofs.lean` proves opcode 0 through Main payment, checkpointing, locked-share
-initialization, receiver minting and reserve cover. its additional initialization premise requires
+initialization, receiver minting and reserve cover. its cap check compares `stayingAssets`, the active
+assets less the waiting shares at the deposit price rounded down, as the vault's `_stayingAssets` does.
+its additional initialization premise requires
 the reward index to be zero whenever supply is zero. a fabricated zero-supply, nonzero-index state
 passes the old certificate but breaks initial minting; a kernel-checked regression excludes it.
 `PublicSourceProofs.lean` and `PublicRebalanceProofs.lean` prove source-value rounding bounds,

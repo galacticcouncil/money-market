@@ -13,6 +13,7 @@ import {MockDispatch} from "./mocks/MockDispatch.sol";
 import {Artifacts} from "./helpers/Artifacts.t.sol";
 import {CollateralStub} from "./mocks/CollateralStub.sol";
 import {JuicerMainDebt} from "../src/JuicerMainDebt.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// @notice keeper ops: rebalance toward the live max ltv, and maintainPeg re-topping
 ///         the synthetic as main debt accrues.
@@ -136,6 +137,22 @@ contract KeeperOpsTest is Test {
 
         // peg restored: synth*LT >= debt again
         assertGe(aSynth.balanceOf(address(vault)) * SYNTH_LT / 1e4, hollarDebt.balanceOf(address(vault)), "peg restored");
+    }
+
+    function test_pegRefillsOnlyPastHalfTheBuffer() public {
+        uint256 synth = vault.syntheticSupplied();
+        uint256 limit = synth * SYNTH_LT * 1e4 / (1e4 * 10025);
+        uint256 debt = hollarDebt.balanceOf(address(vault));
+        hollarDebt.mint(address(vault), limit - debt);
+        assertEq(vault.maintainPeg(), 0, "the last debt the buffer covers");
+        hollarDebt.mint(address(vault), 1);
+        assertGt(vault.maintainPeg(), 0, "one wei more refills");
+    }
+
+    function testFuzz_pegThresholdIsTheRoundedUpMulDiv(uint256 debt, uint256 lt) public pure {
+        debt = bound(debt, 0, 1e40);
+        lt = bound(lt, 1, type(uint16).max);
+        assertEq(Math.ceilDiv(debt * (1e4 * 10025), lt * 10000), Math.mulDiv(debt, 1e4 * 10025, lt * 10000, Math.Rounding.Up));
     }
 
     /// @notice hammering rebalance must not inflate the de-lever target, over-unwind
