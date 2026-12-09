@@ -62,6 +62,23 @@ contract GatedQuoteAdapterTest is Test {
         assertEq(eth.latestAnswer(), 2_098e8);
     }
 
+    function testAFutureDatedQuoteRoundBlocksDependents() public {
+        uint256 future = block.timestamp + 30;
+        usdtSource.set(1.02e8, future); // in band, dated ahead of the chain
+        (bool ok, , , ) = usdt.previewPoke();
+        assertFalse(ok);
+        assertEq(check.latestAnswer(), 0);
+
+        ethSource.set(2_098e8, block.timestamp);
+        vm.expectRevert(ICheckedOracle.CheckPriceUnavailable.selector);
+        eth.poke();
+
+        vm.warp(future);
+        assertEq(check.latestAnswer(), 0); // now eligible: still waiting for the quote
+        usdt.poke();
+        assertEq(check.latestAnswer(), 2_040e8);
+    }
+
     function testARefusedQuoteRoundDoesNotBlockDependents() public {
         vm.warp(block.timestamp + 60);
         usdtSource.set(1.5e8, block.timestamp); // out of the USDT band

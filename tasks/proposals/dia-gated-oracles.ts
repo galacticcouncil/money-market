@@ -24,6 +24,7 @@ import { task } from "hardhat/config";
 import { FORK, POOL_ADMIN } from "../../helpers";
 import { getAaveOracle } from "../../helpers/contract-getters";
 import ProposalDecoder from "../../helpers/proposal-decoder";
+import { parity } from "../../helpers/price-parity.js";
 import {
   GATED_ORACLES,
   GATED_ADAPTERS,
@@ -204,16 +205,18 @@ task(
         hre.ethers.provider
       ).latestAnswer(),
     ]);
-    const dev = (Number(next) / Number(old) - 1) * 1e4;
     // a gate a poke behind its source still matches within a few bps; pools step by design
-    if (Math.abs(dev) > (pools.has(r.symbol) ? 100 : 50))
+    const p = parity(old, next, pools.has(r.symbol) ? 100 : 50);
+    if (!p.ok)
       problems.push(
-        `${r.symbol}: next source ${dev.toFixed(1)} bps from the live one`
+        `${r.symbol}: next source ${
+          p.reason ?? `${p.bps} bps from the live one`
+        }`
       );
     console.log(
       `${r.symbol.padEnd(13)} ${r.expected} -> ${r.next}  ${fmt8(
         old
-      )} -> ${fmt8(next)} (${dev >= 0 ? "+" : ""}${dev.toFixed(1)} bps)`
+      )} -> ${fmt8(next)} (${p.bps ?? p.reason} bps)`
     );
   }
 

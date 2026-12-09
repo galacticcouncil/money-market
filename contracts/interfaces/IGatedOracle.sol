@@ -7,6 +7,7 @@ interface IGatedOracle {
     error StaleSourceRound(uint256 updatedAt, uint256 sourceUpdatedAt);
     error FutureSourceRound(uint256 updatedAt, uint256 blockTimestamp);
     error NotThresholdSetter();
+    error VoidedSourceRound(uint256 updatedAt);
 
     event SourceUpdated(address indexed previousSource, address indexed newSource);
     event Poked(uint80 indexed roundId, int256 price, uint256 sourceUpdatedAt);
@@ -16,6 +17,10 @@ interface IGatedOracle {
 
     /// @notice Source timestamp of the seed or the last round copied by `poke`.
     function sourceUpdatedAt() external view returns (uint256);
+
+    /// @notice A future-dated source round that was visible when a price was set by hand; that
+    /// exact round can never be copied. 0 when none.
+    function voidedSourceAt() external view returns (uint256);
 
     function poke() external returns (int256 price);
 

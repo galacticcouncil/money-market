@@ -16,8 +16,14 @@ has to agree with Hydration's own market before it is stored.
   no update. Owner (aave manager) keeps `setPriceUnchecked`, `setCheckOracle`, `setMaxDiffBps`,
   `setSource`, `setThresholdAdmin`.
 - A price set by hand (`setPrice` / `setPriceUnchecked`) also moves the source cutoff to that
-  moment: a round published before the correction can't replace it. `setSource` refuses the
-  gate itself and keeps the cursor when the current source is reapplied.
+  moment: a round published before the correction can't replace it. A round already visible
+  with a future timestamp is voided (`voidedSourceAt`), so it can't replace the correction once
+  the clock reaches it; the cursor itself isn't pushed into the future, which would lock out every
+  honest round in between. `setSource` refuses the gate itself and keeps the cursor when the
+  current source is reapplied.
+- Source progress is keyed by timestamp alone: two DIA writes in the same second count as one, and
+  the second waits for DIA's next write. DIA's adapters report the block number as round id, so
+  there is nothing better to key on.
 - `thresholdAdmin` = the TC emergency admin `0xaa7e0…0aa7e1` (runtime
   `EmergencyAdminAccount`, via `dispatcher.dispatchAsEmergencyAdmin`, TC majority): may
   set `maxDiffBps` (0–10000) and nothing else, so a band can be retuned without a
@@ -27,8 +33,9 @@ has to agree with Hydration's own market before it is stored.
   revert or zero the price, and with no AaveOracle fallback that blocks borrows,
   withdrawals and liquidations on the asset and the 10044 peg (`MissingTargetPegOracle`).
 - USDT-quoted checks are `GatedQuoteAdapter`s: EMA × the gated USDT/USD, answering 0 (check
-  unavailable) while the USDT gate holds a newer round it would accept. A dependent gate can't
-  be poked against a quote about to move, whoever pokes it and in whatever order.
+  unavailable) while the USDT gate holds a newer round it would accept, or a newer one still dated
+  in the future. A dependent gate can't be poked against a quote about to move, whoever pokes it
+  and in whatever order; a newer quote round refused as out of band doesn't block dependents.
 - Reads are a plain storage load, so a keeper has to poke: `scripts/gated-oracle-keeper/`
   (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included). It refuses to start without a valid,
   non-empty `ORACLES`, bounds every receipt wait and replaces a stuck transaction at its nonce, and
@@ -37,9 +44,14 @@ has to agree with Hydration's own market before it is stored.
   from the chain and posts to Discord on state changes, per gate: `unpoked` (a round the gate
   would accept has waited `LAG_S` since it first appeared for the current cursor — the clock
   doesn't reset on newer publications), `refused` (price frozen), `check-down`, `source-down`,
-  `stale` (nothing newer for `MAX_STALE_S`, default 48 h — USDT/USD went 38 h), `unreadable`; plus
+  `stale` (nothing newer for `MAX_STALE_S`, default 48 h — USDT/USD went 38 h), `stale-leg` (a
+  pool gate's raw USD input — DIA sUSDS / sUSDe, median 1.3 h, max 24 h between writes — silent for
+  `LEG_MAX_STALE_S`, default 36 h; the block round would otherwise hide it), `unreadable`; plus
   keeper balance under `MIN_BALANCE_ETH` and the watcher unable to read the chain. Problems
-  clear only when the cursor advances; recoveries post too.
+  clear only when the cursor advances; recoveries post too. Alerts page across messages, and a
+  transition is only recorded once its page was delivered. Both services start each gate on its
+  own: a gate that can't be read is retried every tick and reported `unreadable`, the rest are
+  served.
 
 ## Feeds (pinned in `tasks/misc/deploy-gated-oracles-hydration.ts`)
 

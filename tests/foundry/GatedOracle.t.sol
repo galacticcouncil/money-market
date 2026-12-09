@@ -343,6 +343,62 @@ contract GatedOracleTest is Test {
         assertEq(oracle.latestAnswer(), _bps(P, 50));
     }
 
+    function testReviewTraceFutureRoundCantUndoACorrection() public {
+        // chain 100, source 105 dated 110, check 100, band 500, owner corrects to 50 at 100
+        vm.warp(100);
+        check.pushAnswer(100e8);
+        src.set(100e8, 90);
+        oracle = _deploy(address(check), 500);
+        src.set(105e8, 110);
+
+        vm.prank(owner);
+        oracle.setPriceUnchecked(50e8);
+        assertEq(oracle.voidedSourceAt(), 110);
+        assertEq(oracle.sourceUpdatedAt(), 100);
+
+        vm.warp(110);
+        (bool ok, , , ) = oracle.previewPoke();
+        assertFalse(ok);
+        vm.expectRevert(abi.encodeWithSelector(IGatedOracle.VoidedSourceRound.selector, 110));
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), 50e8);
+
+        // the next real round is copied as usual
+        vm.warp(120);
+        src.set(101e8, 120);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), 101e8);
+    }
+
+    function testCheckedCorrectionAlsoVoidsAFutureRound() public {
+        uint256 future = block.timestamp + 10;
+        src.set(_bps(P, 100), future);
+        vm.prank(owner);
+        oracle.setPrice(_bps(P, 20));
+        assertEq(oracle.voidedSourceAt(), future);
+        vm.warp(future);
+        vm.expectRevert(abi.encodeWithSelector(IGatedOracle.VoidedSourceRound.selector, future));
+        oracle.poke();
+    }
+
+    function testAFarFutureRoundAtCorrectionLocksNothingOut() public {
+        src.set(_bps(P, 100), type(uint128).max);
+        vm.prank(owner);
+        oracle.setPriceUnchecked(_bps(P, 10));
+        assertEq(oracle.sourceUpdatedAt(), block.timestamp); // cursor not pushed into the future
+
+        vm.warp(block.timestamp + 60);
+        src.set(_bps(P, 50), block.timestamp);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 50));
+    }
+
+    function testCorrectionWithAPastVisibleRoundVoidsNothing() public {
+        vm.prank(owner);
+        oracle.setPriceUnchecked(_bps(P, 10));
+        assertEq(oracle.voidedSourceAt(), 0);
+    }
+
     function testCheckedOwnerPriceAlsoSetsTheCutoff() public {
         src.set(_bps(P, 100), block.timestamp - 30);
         vm.prank(owner);

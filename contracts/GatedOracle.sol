@@ -18,6 +18,7 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
     address public override source;
     uint256 public override sourceUpdatedAt;
     address public override thresholdAdmin;
+    uint256 public override voidedSourceAt;
 
     constructor(
         string memory description_,
@@ -55,6 +56,7 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
 
         if (updatedAt <= sourceUpdatedAt)
             revert StaleSourceRound(updatedAt, sourceUpdatedAt);
+        if (updatedAt == voidedSourceAt) revert VoidedSourceRound(updatedAt);
         _validateRound(price, updatedAt);
 
         sourceUpdatedAt = updatedAt;
@@ -81,7 +83,8 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
         if (!live) return (false, price, updatedAt, 0);
 
         bool fresh = updatedAt > sourceUpdatedAt &&
-            updatedAt <= block.timestamp;
+            updatedAt <= block.timestamp &&
+            updatedAt != voidedSourceAt;
         if (!checked()) return (fresh, price, updatedAt, 0);
 
         (bool hasCheck, uint256 check) = _checkPrice();
@@ -126,9 +129,14 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
     // ---------------------------------------------------------------------
 
     /// @dev A price set by hand also sets the source cutoff to now, so a source round published
-    /// before the correction can't replace it on the next poke.
+    /// before the correction can't replace it on the next poke. A round already visible with a
+    /// future timestamp would still pass the cutoff once the clock reaches it, so that exact round
+    /// is voided — the cursor itself isn't moved into the future, which would lock out every
+    /// honest round in between.
     function _afterManualPrice() internal override {
         if (block.timestamp > sourceUpdatedAt) sourceUpdatedAt = block.timestamp;
+        (bool live, , uint256 visible) = _trySourceRound(source);
+        if (live && visible > sourceUpdatedAt) voidedSourceAt = visible;
     }
 
     function _setThresholdAdmin(address thresholdAdmin_) internal {

@@ -5,9 +5,10 @@ import {IHydraChainlinkOracle} from "./dependencies/hydra-chainlink/IHydraChainl
 import {IGatedOracle} from "./interfaces/IGatedOracle.sol";
 
 /// @notice A check feed quoted through a gated quote: `assetToX × quote`, e.g. a USDT-quoted EMA
-/// times the gated USDT/USD. While the quote gate holds a newer round it would accept, this answers
-/// 0 — check unavailable — so no dependent gate is checked against a quote about to move. Poking the
-/// quote, which anyone may do, unblocks it.
+/// times the gated USDT/USD. While the quote gate holds a newer round it would accept — or a newer
+/// one still dated in the future — this answers 0, check unavailable, so no dependent gate is
+/// checked against a quote about to move. Poking the quote, which anyone may do, unblocks it; a
+/// newer round the quote refuses as out of band doesn't block dependents.
 contract GatedQuoteAdapter is IHydraChainlinkOracle {
     uint8 public constant override decimals = 8;
     uint256 internal constant ONE = 1e8;
@@ -23,8 +24,10 @@ contract GatedQuoteAdapter is IHydraChainlinkOracle {
     }
 
     function latestAnswer() public view override returns (int256) {
-        try IGatedOracle(quote).previewPoke() returns (bool pending, int256, uint256, uint256) {
-            if (pending) return 0;
+        // pending: a round the quote would accept now, or a newer one still dated in the future
+        try IGatedOracle(quote).previewPoke() returns (bool ok, int256, uint256 updatedAt, uint256) {
+            if (ok) return 0;
+            if (updatedAt > block.timestamp && updatedAt > IGatedOracle(quote).sourceUpdatedAt()) return 0;
         } catch {
             return 0;
         }

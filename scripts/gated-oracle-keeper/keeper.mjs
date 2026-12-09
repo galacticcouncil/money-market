@@ -5,6 +5,8 @@
 import fs from "node:fs";
 import { ethers } from "ethers";
 
+import { bps, initGate, initGates } from "./watch.mjs";
+
 const env = process.env;
 const provider = new ethers.providers.JsonRpcProvider(
   env.RPC ?? "https://rpc.hydradx.cloud"
@@ -27,6 +29,8 @@ const abi = [
   "function maxDiffBps() view returns (uint256)",
   "function description() view returns (string)",
   "function source() view returns (address)",
+  "function checkPrice() view returns (bool ok, int256 price)",
+  "function voidedSourceAt() view returns (uint256)",
   "function poke() returns (int256)",
 ];
 const log = (...a) => console.log(new Date().toISOString(), ...a);
@@ -45,37 +49,40 @@ if (bad.length) {
   process.exit(1);
 }
 
-// every gate must answer as one; a block-round source (USDRoundAdapter) has an EMA leg
-const oracles = await Promise.all(
-  addresses.map(async (a) => {
-    const c = new ethers.Contract(a, abi, wallet);
-    const [name, src] = await Promise.all([
-      c.description(),
-      c.source(),
-      c.previewPoke(),
-    ]);
-    const derived = await new ethers.Contract(
-      src,
-      ["function assetToX() view returns (address)"],
-      provider
-    )
-      .assetToX()
-      .then(
-        () => true,
-        () => false
-      );
-    return { c, name, derived };
-  })
-);
-
 // USDT/USD first (other gates' checks wait on it), USDC/USD next, pool gates last
 const rank = (n) =>
   n === "USDT/USD" ? 0 : n === "USDC/USD" ? 1 : n.startsWith("2-Pool-") ? 3 : 2;
-oracles.sort((a, b) => rank(a.name) - rank(b.name));
+
+// each gate initializes on its own; one that fails is retried every tick, the rest are kept
+const oracles = [];
+const pending = new Map(addresses.map((a) => [a, null]));
+async function initPending() {
+  if (!pending.size) return;
+  for (const r of await initGates([...pending.keys()], (a) =>
+    initGate(a, provider)
+  )) {
+    if (r.gate) {
+      pending.delete(r.key);
+      oracles.push({
+        c: new ethers.Contract(r.key, abi, wallet),
+        name: r.gate.meta.name,
+        derived: r.gate.meta.derived,
+      });
+      log(
+        `gate ${r.gate.meta.name}${r.gate.meta.derived ? "*" : ""} ${
+          r.key
+        } ready`
+      );
+    } else if (pending.get(r.key) !== r.error) {
+      pending.set(r.key, r.error);
+      log(`gate ${r.key} not readable, retrying each tick: ${r.error}`);
+    }
+  }
+  oracles.sort((a, b) => rank(a.name) - rank(b.name));
+}
+await initPending();
 log(
-  `keeper ${wallet.address}, ${oracles.length} oracles: ${oracles
-    .map((o) => `${o.name}${o.derived ? "*" : ""}`)
-    .join(", ")}`
+  `keeper ${wallet.address}, ${oracles.length}/${addresses.length} gates ready`
 );
 
 const refused = new Map();
@@ -128,6 +135,7 @@ async function send(o, price, dev) {
 }
 
 async function tick() {
+  await initPending();
   for (const o of oracles) {
     try {
       const [[ok, price, updatedAt, dev], last, stored, storedAt] =
@@ -141,11 +149,26 @@ async function tick() {
       if (!ok) {
         if (refused.get(o.name) !== updatedAt.toString()) {
           refused.set(o.name, updatedAt.toString());
+          const [[hasCheck, check], band, voided] = await Promise.all([
+            o.c.checkPrice(),
+            o.c.maxDiffBps(),
+            o.c.voidedSourceAt(),
+          ]);
+          const why = updatedAt.eq(voided)
+            ? "voided by a manual price"
+            : !hasCheck
+            ? "check unavailable"
+            : updatedAt.gt(Math.floor(Date.now() / 1000))
+            ? "dated in the future"
+            : `${bps(
+                price.toBigInt(),
+                check.toBigInt()
+              )} bps from check (band ${band})`;
           log(
             `REFUSED ${o.name} ${ethers.utils.formatUnits(
               price,
               8
-            )} at ${updatedAt}: ${dev} bps from check (band ${await o.c.maxDiffBps()})`
+            )} at ${updatedAt}: ${why}`
           );
         }
         continue;
@@ -165,7 +188,7 @@ for (let ticks = 1; ; ticks++) {
   if (ticks % statusEvery === 0) {
     const bal = await provider.getBalance(wallet.address).catch(() => null);
     log(
-      `status: ${oracles.length} oracles, ${pokes} pokes, ${
+      `status: ${oracles.length}/${addresses.length} gates, ${pokes} pokes, ${
         refused.size
       } refusing, balance ${bal ? ethers.utils.formatEther(bal) : "?"}${
         inflight ? `, waiting on ${inflight.hash}` : ""

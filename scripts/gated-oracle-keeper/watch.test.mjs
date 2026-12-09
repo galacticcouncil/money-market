@@ -4,8 +4,11 @@ import { test } from "node:test";
 import {
   assess,
   bps,
+  commit,
   describe,
+  initGates,
   message,
+  pages,
   recovery,
   transitions,
 } from "./watch.mjs";
@@ -179,27 +182,113 @@ test("alerts say why and what usually causes it; recoveries say what changed", (
   );
 });
 
-test("only changes alert, and the message leads with problems under discord's limit", () => {
+test("only changes alert, and the message leads with problems", () => {
   const details = (k, s) => `${k} ${s}`;
   assert.deepEqual(
     transitions({ a: "unpoked" }, { a: "unpoked" }, details),
     []
   );
   assert.deepEqual(transitions({}, { a: "unpoked", b: "ok" }, details), [
-    { bad: true, text: "a unpoked" },
+    { key: "a", bad: true, text: "a unpoked" },
   ]);
   assert.equal(
     message([
-      { bad: false, text: "x back" },
-      { bad: true, text: "y down" },
+      { key: "x", bad: false, text: "x back" },
+      { key: "y", bad: true, text: "y down" },
     ]),
     "**gated oracles: 1 problem**\n- y down\n- x back"
   );
-  const long = message(
-    Array.from({ length: 40 }, (_, i) => ({
-      bad: true,
-      text: `${i} ${"z".repeat(80)}`,
-    }))
+});
+
+test("a voided round isn't pending; a composite's silent USD input is stale-leg", () => {
+  const prev = { cursor: String(NOW - 900), pendingSince: String(NOW - 600) };
+  assert.equal(
+    assess(reading({ voided: BigInt(NOW - 60) }), prev, NOW, {
+      ...CFG,
+      legMaxStaleS: 129_600,
+    }).state,
+    "ok"
   );
-  assert.ok(long.length <= 2000 && long.endsWith("- …"));
+  const pool = reading({
+    derived: true,
+    updatedAt: BigInt(NOW),
+    price: 1_580_000_500n,
+    legUpdatedAt: BigInt(NOW - 200_000),
+    leg: "0x4b32bffc6acd751446e79e8687ef3815fd7924fd",
+  });
+  assert.equal(
+    assess(pool, prev, NOW, { ...CFG, legMaxStaleS: 129_600 }).state,
+    "stale-leg"
+  );
+  assert.match(
+    describe("stale-leg", { ...pool, pendingSince: null }, NOW, keeper, {
+      ...CFG,
+      legMaxStaleS: 129_600,
+    }),
+    /USD input 0x4b32…24fd last published 55.6h ago \(limit 36.0h\)/
+  );
+});
+
+test("one gate failing to initialize leaves the others served", async () => {
+  const r = await initGates(["0xgood", "0xbad"], async (a) => {
+    if (a === "0xbad") throw new Error("call revert exception");
+    return { meta: { key: a } };
+  });
+  assert.deepEqual(r[0], { key: "0xgood", gate: { meta: { key: "0xgood" } } });
+  assert.equal(r[1].key, "0xbad");
+  assert.match(r[1].error, /call revert exception/);
+});
+
+test("many alerts page across messages, every line whole and exactly once", () => {
+  const lines = Array.from({ length: 40 }, (_, i) => ({
+    key: `k${i}`,
+    bad: i % 3 !== 0,
+    text: `feed ${i}: ${"z".repeat(180)}`,
+  }));
+  const p = pages(lines);
+  assert.ok(p.length > 1);
+  for (const page of p)
+    assert.ok(page.content.length <= 2000, `${page.content.length}`);
+  assert.deepEqual(
+    p.flatMap((x) => x.keys).sort(),
+    lines.map((l) => l.key).sort()
+  );
+  assert.match(p[0].content, /^\*\*gated oracles: 26 problems\*\* \(1\/\d\)/);
+  for (const l of lines)
+    assert.equal(p.filter((x) => x.content.includes(l.text)).length, 1);
+});
+
+test("a page that didn't go out is alerted again on the next tick", () => {
+  const prev = {
+    feeds: { a: { state: "ok", cursor: "1" }, b: { state: "ok", cursor: "1" } },
+    balance: "ok",
+    chain: "ok",
+  };
+  const next = {
+    feeds: {
+      a: { state: "unpoked", cursor: "1", pendingSince: "9" },
+      b: { state: "refused", cursor: "1", pendingSince: "9" },
+    },
+    balance: "low",
+    chain: "ok",
+  };
+  const lines = [
+    { key: "a", bad: true },
+    { key: "b", bad: true },
+    { key: "balance", bad: true },
+  ];
+  const kept = commit(prev, next, lines, new Set(["a"]));
+  assert.equal(kept.feeds.a.state, "unpoked");
+  assert.equal(kept.feeds.b.state, "ok");
+  assert.equal(kept.feeds.b.pendingSince, "9"); // the lag clock still moves on
+  assert.equal(kept.balance, "ok");
+  const again = transitions(
+    { a: kept.feeds.a.state, b: kept.feeds.b.state, balance: kept.balance },
+    { a: "unpoked", b: "refused", balance: "low" },
+    (k) => k
+  );
+  assert.deepEqual(
+    again.map((l) => l.key),
+    ["b", "balance"]
+  );
 });

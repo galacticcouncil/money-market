@@ -1,7 +1,8 @@
 // watches the gated oracles and their keeper from the chain; posts to discord when a state changes.
 // env: RPC, ORACLES (comma list, required), KEEPER_ADDRESS, DISCORD_WEBHOOK_URL, INTERVAL_MS (60000),
-//      LAG_S (300), MAX_STALE_S (172800), MIN_BALANCE_ETH (0.005), BLIND_AFTER (5 failed ticks),
-//      MIN_MOVE_BPS (5) and HEARTBEAT_S (21600) as the keeper's, STATE_FILE (/data/state.json)
+//      LAG_S (300), MAX_STALE_S (172800), LEG_MAX_STALE_S (129600), MIN_BALANCE_ETH (0.005),
+//      BLIND_AFTER (5 failed ticks), MIN_MOVE_BPS (5) and HEARTBEAT_S (21600) as the keeper's,
+//      STATE_FILE (/data/state.json)
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,6 +18,10 @@ const ABI = [
   "function description() view returns (string)",
   "function source() view returns (address)",
 ];
+const ROUND_ABI = [
+  "function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)",
+];
+const LIMIT = 1990;
 
 const usd = (v) =>
   Number(ethers.utils.formatUnits(v, 8)).toLocaleString("en-US", {
@@ -41,17 +46,60 @@ export function bps(a, b) {
 }
 
 /**
+ * Reads what a gate is once: its name, whether its source is a block-round composite (it has an
+ * EMA leg, `assetToX`) and, for one, the USD leg whose own age the block round hides.
+ */
+export async function initGate(address, provider) {
+  const c = new ethers.Contract(address, ABI, provider);
+  const [name, src] = await Promise.all([
+    c.description(),
+    c.source(),
+    c.previewPoke(),
+  ]);
+  const adapter = new ethers.Contract(
+    src,
+    [
+      "function assetToX() view returns (address)",
+      "function xToUsd() view returns (address)",
+    ],
+    provider
+  );
+  const derived = await adapter.assetToX().then(
+    () => true,
+    () => false
+  );
+  const leg = derived ? await adapter.xToUsd() : null;
+  return { c, meta: { key: address, name, derived, leg } };
+}
+
+/** Initializes each gate on its own: a broken one is reported and retried, never fatal to the rest. */
+export async function initGates(addresses, init) {
+  const settled = await Promise.allSettled(addresses.map((a) => init(a)));
+  return settled.map((s, i) =>
+    s.status === "fulfilled"
+      ? { key: addresses[i], gate: s.value }
+      : {
+          key: addresses[i],
+          error: String(
+            s.reason?.reason ?? s.reason?.message ?? s.reason
+          ).slice(0, 120),
+        }
+  );
+}
+
+/**
  * where one gate stands, against what the watcher saw before. `pendingSince` belongs to the gate's
  * accepted cursor: it starts when a newer round first appears and is kept until the cursor moves,
  * so a source publishing faster than the lag can't keep resetting it.
  *
- * states: ok, source-down, check-down, unpoked (keeper), refused (gate), stale (source silent).
+ * states: ok, source-down, check-down, unpoked (keeper), refused (gate), stale-leg (a composite's
+ * USD input silent), stale (source silent).
  */
 export function assess(r, prev, nowS, cfg) {
   const now = BigInt(nowS);
   const sourceLive = r.updatedAt > 0n && r.price > 0n;
   let pending = false;
-  if (sourceLive && r.updatedAt > r.cursor) {
+  if (sourceLive && r.updatedAt > r.cursor && r.updatedAt !== r.voided) {
     if (!r.derived) pending = true;
     else {
       const move =
@@ -75,6 +123,11 @@ export function assess(r, prev, nowS, cfg) {
   if (!sourceLive) state = "source-down";
   else if (pending && now - since >= BigInt(cfg.lagS))
     state = !r.checkOk ? "check-down" : r.ok ? "unpoked" : "refused";
+  else if (
+    r.legUpdatedAt != null &&
+    now - r.legUpdatedAt >= BigInt(cfg.legMaxStaleS)
+  )
+    state = "stale-leg";
   else if (now - r.storedAt >= BigInt(cfg.maxStaleS)) state = "stale";
   return {
     state,
@@ -86,9 +139,10 @@ export function assess(r, prev, nowS, cfg) {
 /** the bullet for a gate entering `state`: what was seen, why it fired, what usually causes it. */
 export function describe(state, r, nowS, keeper, cfg) {
   const now = BigInt(nowS);
-  const held = `price held at ${usd(r.stored)} since ${span(
-    now - r.storedAt
-  )} ago`;
+  const held =
+    r.stored != null
+      ? `price held at ${usd(r.stored)} since ${span(now - r.storedAt)} ago`
+      : "";
   const waited =
     r.pendingSince != null ? span(now - BigInt(r.pendingSince)) : "?";
   switch (state) {
@@ -118,6 +172,12 @@ export function describe(state, r, nowS, keeper, cfg) {
       return `${r.name}: the check feed hasn't answered for ${waited} while a newer round waits → nothing can pass, ${held}. likely: its quote gate (USDT/USD) waiting to be poked, or the EMA oracle not answering`;
     case "source-down":
       return `${r.name}: the source isn't answering → nothing to copy, ${held}. likely: the DIA adapter, or one leg of a pool adapter, failing`;
+    case "stale-leg":
+      return `${r.name}: its USD input ${short(r.leg)} last published ${span(
+        now - r.legUpdatedAt
+      )} ago (limit ${span(
+        BigInt(cfg.legMaxStaleS)
+      )}) → the share price rests on an old rate though the gate looks fresh. likely: DIA's updater stopped writing that rate`;
     case "stale":
       return `${r.name}: nothing newer from the source for ${span(
         now - r.storedAt
@@ -125,7 +185,7 @@ export function describe(state, r, nowS, keeper, cfg) {
         BigInt(cfg.maxStaleS)
       )}) → ${held}. likely: DIA's updater stopped writing this key`;
     case "unreadable":
-      return `${r.name}: can't read the gate (${r.error}) → state unknown. likely: RPC trouble or a malformed answer`;
+      return `${r.name}: can't read the gate (${r.error}) → state unknown. likely: RPC trouble, a wrong address in ORACLES, or a malformed answer`;
     default:
       return `${r.name}: ${state}`;
   }
@@ -135,36 +195,75 @@ export function describe(state, r, nowS, keeper, cfg) {
 export function recovery(was, r) {
   if (was === "source-down") return `${r.name}: source answering again`;
   if (was === "stale") return `${r.name}: source published again`;
+  if (was === "stale-leg") return `${r.name}: USD input published again`;
   if (was === "unreadable") return `${r.name}: readable again`;
   return `${r.name}: caught up — the gate copied a newer round (price ${usd(
     r.stored
   )})`;
 }
 
-/** state transitions between two ticks as bullets, each flagged bad or recovered. */
+/** state transitions between two ticks as bullets, each with its key and flagged bad or recovered. */
 export function transitions(prev, next, details) {
   const lines = [];
   for (const [k, s] of Object.entries(next)) {
     const was = prev[k] ?? "ok";
-    if (s !== was) lines.push({ bad: s !== "ok", text: details(k, s, was) });
+    if (s !== was)
+      lines.push({ key: k, bad: s !== "ok", text: details(k, s, was) });
   }
   return lines;
 }
 
-/** one discord message: heading by worst state, problems first, cut to discord's 2000 characters. */
-export function message(lines) {
+/**
+ * discord messages for a set of lines: problems first, every line whole and in exactly one page,
+ * each page under discord's 2000 characters.
+ */
+export function pages(lines) {
   const bad = lines.filter((l) => l.bad).length;
-  let out = bad
+  const sorted = [...lines].sort((a, b) => b.bad - a.bad);
+  const out = [];
+  let cur = null;
+  for (const l of sorted) {
+    const text =
+      l.text.length > LIMIT - 80 ? `${l.text.slice(0, LIMIT - 81)}…` : l.text;
+    if (!cur || cur.body.length + text.length + 3 > LIMIT - 60) {
+      cur = { keys: [], body: "" };
+      out.push(cur);
+    }
+    cur.keys.push(l.key);
+    cur.body += `\n- ${text}`;
+  }
+  const head = bad
     ? `**gated oracles: ${bad} problem${bad > 1 ? "s" : ""}**`
     : "**gated oracles: recovered**";
-  for (const l of [...lines].sort((a, b) => b.bad - a.bad)) {
-    if (out.length + l.text.length + 3 > 1990) {
-      out += "\n- …";
-      break;
-    }
-    out += `\n- ${l.text}`;
-  }
-  return out;
+  return out.map((p, i) => ({
+    keys: p.keys,
+    content: `${head}${out.length > 1 ? ` (${i + 1}/${out.length})` : ""}${
+      p.body
+    }`,
+  }));
+}
+
+/** a single message, for the blind alert. */
+export const message = (lines) => pages(lines)[0]?.content ?? "";
+
+/**
+ * The state to keep after a tick: every key moves to its new entry, except one whose transition
+ * wasn't delivered — that keeps its previous entry, so the next tick alerts it again.
+ */
+export function commit(prev, next, lines, delivered) {
+  const undelivered = new Set(
+    lines.filter((l) => !delivered.has(l.key)).map((l) => l.key)
+  );
+  const feeds = {};
+  for (const [k, v] of Object.entries(next.feeds))
+    feeds[k] = undelivered.has(k)
+      ? { ...v, state: prev.feeds[k]?.state ?? "ok" }
+      : v;
+  return {
+    feeds,
+    balance: undelivered.has("balance") ? prev.balance ?? "ok" : next.balance,
+    chain: undelivered.has("chain") ? prev.chain ?? "ok" : next.chain,
+  };
 }
 
 async function post(url, content) {
@@ -176,7 +275,8 @@ async function post(url, content) {
   return r.status;
 }
 
-async function read(c, meta) {
+async function read(gate, provider, watched) {
+  const { c, meta } = gate;
   const [
     [ok, price, updatedAt],
     cursor,
@@ -184,6 +284,7 @@ async function read(c, meta) {
     storedAt,
     band,
     [checkOk, check],
+    voided,
   ] = await Promise.all([
     c.previewPoke(),
     c.sourceUpdatedAt(),
@@ -191,18 +292,40 @@ async function read(c, meta) {
     c.latestTimestamp(),
     c.maxDiffBps(),
     c.checkPrice(),
+    new ethers.Contract(
+      meta.key,
+      ["function voidedSourceAt() view returns (uint256)"],
+      provider
+    )
+      .voidedSourceAt()
+      .then(
+        (v) => v.toBigInt(),
+        () => 0n
+      ),
   ]);
+  // a leg that's itself a watched gate is covered by its own state
+  let legUpdatedAt = null;
+  if (meta.leg && !watched.has(meta.leg.toLowerCase())) {
+    const [, , , u] = await new ethers.Contract(
+      meta.leg,
+      ROUND_ABI,
+      provider
+    ).latestRoundData();
+    legUpdatedAt = u.toBigInt();
+  }
   return {
     ...meta,
     ok,
     price: price.toBigInt(),
     updatedAt: updatedAt.toBigInt(),
     cursor: cursor.toBigInt(),
+    voided,
     stored: stored.toBigInt(),
     storedAt: storedAt.toBigInt(),
     band: band.toString(),
     checkOk,
     check: check.toBigInt(),
+    legUpdatedAt,
   };
 }
 
@@ -220,6 +343,7 @@ async function main() {
   const cfg = {
     lagS: Number(env.LAG_S ?? 300),
     maxStaleS: Number(env.MAX_STALE_S ?? 172_800),
+    legMaxStaleS: Number(env.LEG_MAX_STALE_S ?? 129_600),
     minMoveBps: Number(env.MIN_MOVE_BPS ?? 5),
     heartbeatS: Number(env.HEARTBEAT_S ?? 21_600),
   };
@@ -234,29 +358,21 @@ async function main() {
   const invalid = oracles.filter((a) => !ethers.utils.isAddress(a));
   if (invalid.length)
     throw new Error(`ORACLES has invalid addresses: ${invalid.join(", ")}`);
+  const watched = new Set(oracles.map((a) => a.toLowerCase()));
 
-  // every gate must answer as one at start; a block-round source has an EMA leg (`assetToX`)
-  const gates = await Promise.all(
-    oracles.map(async (a) => {
-      const c = new ethers.Contract(a, ABI, provider);
-      const [name, src] = await Promise.all([
-        c.description(),
-        c.source(),
-        c.previewPoke(),
-      ]);
-      const derived = await new ethers.Contract(
-        src,
-        ["function assetToX() view returns (address)"],
-        provider
-      )
-        .assetToX()
-        .then(
-          () => true,
-          () => false
-        );
-      return { c, meta: { key: a, name, derived } };
-    })
-  );
+  // each gate initializes on its own; one that fails is retried every tick and reported unreadable
+  const gates = new Map(oracles.map((a) => [a, null]));
+  const initErrors = new Map();
+  const initPending = async () => {
+    const todo = [...gates].filter(([, g]) => !g).map(([a]) => a);
+    if (!todo.length) return;
+    for (const r of await initGates(todo, (a) => initGate(a, provider))) {
+      if (r.gate) {
+        gates.set(r.key, r.gate);
+        initErrors.delete(r.key);
+      } else initErrors.set(r.key, r.error);
+    }
+  };
 
   let saved = { feeds: {}, balance: "ok", chain: "ok" };
   try {
@@ -272,14 +388,14 @@ async function main() {
     }
   };
   let failures = 0;
+  await initPending();
   log(
-    `watching ${gates.length} gates (${
-      gates.filter((g) => g.meta.derived).length
-    } block-round), keeper ${keeperAddress}, lag ${cfg.lagS}s`
+    `watching ${oracles.length} gates (${initErrors.size} not yet readable), keeper ${keeperAddress}, lag ${cfg.lagS}s`
   );
 
   for (;;) {
     try {
+      await initPending();
       const nowS = Math.floor(Date.now() / 1000);
       const [balance, nonce] = await Promise.all([
         provider.getBalance(keeperAddress),
@@ -290,20 +406,33 @@ async function main() {
         nonce,
         balance: Number(ethers.utils.formatEther(balance)).toFixed(4),
       };
+      const keys = [...gates.keys()];
       const settled = await Promise.allSettled(
-        gates.map((g) => read(g.c, g.meta))
+        keys.map((k) =>
+          gates.get(k)
+            ? read(gates.get(k), provider, watched)
+            : Promise.reject(new Error(initErrors.get(k) ?? "not initialized"))
+        )
       );
 
-      const feeds = {};
-      const prevStates = {};
-      const nextStates = {};
+      const next = {
+        feeds: {},
+        balance: balance.lt(minBalance) ? "low" : "ok",
+        chain: "ok",
+      };
+      const prevStates = {
+        balance: saved.balance ?? "ok",
+        chain: saved.chain ?? "ok",
+      };
+      const nextStates = { balance: next.balance, chain: "ok" };
       const byKey = new Map();
       settled.forEach((s, i) => {
-        const { key, name } = gates[i].meta;
+        const key = keys[i];
+        const name = gates.get(key)?.meta.name ?? short(key);
         const prev = saved.feeds[key] ?? {};
         prevStates[key] = prev.state ?? "ok";
         if (s.status === "rejected") {
-          feeds[key] = { ...prev, state: "unreadable" };
+          next.feeds[key] = { ...prev, state: "unreadable" };
           byKey.set(key, {
             name,
             error: String(
@@ -312,15 +441,11 @@ async function main() {
           });
         } else {
           const a = assess(s.value, prev, nowS, cfg);
-          feeds[key] = a;
+          next.feeds[key] = a;
           byKey.set(key, { ...s.value, pendingSince: a.pendingSince });
         }
-        nextStates[key] = feeds[key].state;
+        nextStates[key] = next.feeds[key].state;
       });
-      prevStates.balance = saved.balance ?? "ok";
-      nextStates.balance = balance.lt(minBalance) ? "low" : "ok";
-      prevStates.chain = saved.chain ?? "ok";
-      nextStates.chain = "ok";
 
       const lines = transitions(prevStates, nextStates, (k, s, was) => {
         if (k === "balance")
@@ -339,12 +464,14 @@ async function main() {
           ? recovery(was, r)
           : describe(s, r, nowS, keeper, cfg);
       });
-      if (lines.length) {
-        const status = await post(webhook, message(lines));
-        log(`alert sent (${status}): ${lines.length} line(s)`);
-        if (status >= 300) throw new Error(`discord ${status}`);
+      const delivered = new Set();
+      for (const p of pages(lines)) {
+        const status = await post(webhook, p.content).catch(() => 0);
+        log(`alert page sent (${status}): ${p.keys.length} line(s)`);
+        if (status < 200 || status >= 300) break;
+        for (const k of p.keys) delivered.add(k);
       }
-      saved = { feeds, balance: nextStates.balance, chain: "ok" };
+      saved = commit(saved, next, lines, delivered);
       save(saved);
       failures = 0;
     } catch (e) {
@@ -363,7 +490,7 @@ async function main() {
         )}). likely: RPC down or rate limiting — the gates may be fine`;
         const status = await post(
           webhook,
-          message([{ bad: true, text }])
+          message([{ key: "chain", bad: true, text }])
         ).catch(() => 0);
         log(`blind alert (${status})`);
         if (status >= 200 && status < 300) {
