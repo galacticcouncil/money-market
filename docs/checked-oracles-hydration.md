@@ -103,3 +103,40 @@ Consumers move by governance with `tasks/proposals/apyusd-discount-oracle.ts`
 as ref 412). `markets/hydration/index.ts` now carries the live sources for apyUSD and PRIME.
 The money-market price steps to the oracle's answer at enactment; the pool 146 peg walks
 there at its `maxPegUpdate` (40 perbill/block ≈ 0.16 %/day at ~2.2 s blocks).
+
+## SPY check feed (2026-12)
+
+The SPY/USD CheckedOracle `0x802893C9CDD5AaC833E52783DF39e572fe8f8538` (spy-mm listing)
+was deployed in unchecked mode (`checkOracle = 0`): its 100 bps band was inert and it
+stored every positive price the pusher sent. `tasks/proposals/spy-check-oracle.ts`
+switches the check on in place, as two aave-manager calls on Root, each through
+`utility.dispatchAsFallible` + `dispatcher.dispatchEvmCall` so a revert in either fails both.
+AaveOracle source, pusher and stored price stay as they are.
+
+| | SPY |
+|---|---|
+| Check feed | `0x000001040000000000000000000000de000f478c` HOLLAR→SPY day-EMA (routed, Omnipool) |
+| `maxDiffBps` | 100 → **500** |
+
+Band: every push since the Omnipool listing (231 pushes, 2026-10-28 → 2026-12-03)
+compared with the anchor at its block.
+
+| Anchor | median | p99 | max | rejected at 100 / 200 / 300 / 500 bps |
+|---|---|---|---|---|
+| day-EMA | 75 | 356 | 405 | 83 / 32 / 13 / **0** |
+| 10-min EMA | 44 | 162 | 189 | 28 / 0 / 0 / 0 |
+
+- Day-EMA, as for PRIME: the 10-min EMA tracks closer but a thin pool moves it in minutes.
+- SPY moves 3–4 % in a session and the day-EMA lags it (20 Nov: −405 bps), so PRIME's
+  100 bps would reject a third of honest pushes and leave the price up to 4.2 % stale.
+- At 500 bps a pusher still moves the price at most ±5 % around the EMA: no over-borrow
+  at LTV 70 / LT 75, but positions within 5 % of HF 1 are exposed, as with any band.
+- The feed is frozen outside US market hours while the Omnipool trades; an opening gap
+  beyond 5 % of the EMA is rejected until the EMA catches up (or the owner pushes
+  `setPriceUnchecked`).
+
+Dry-run (chopsticks mainnet fork @ #17,744,534, 2026-12-04), enacted once as
+EconomicParameters and once as Root: both inner calls ok (`MaxDiffBpsUpdated(500)`,
+`CheckOracleUpdated(feed, 8)`), stored answer and `AaveOracle.getAssetPrice(SPY)`
+unchanged at 738.96. Pusher `setPrice`: 2,000,000,000 rejected, stored answer
+(+60 bps) accepted, EMA ±4.9 % accepted, EMA ±5.1 % rejected.

@@ -86,24 +86,9 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     function setPrice(int256 price) external virtual override onlyPriceSetter {
         if (price <= 0) revert InvalidPrice();
 
-        if (checkOracle == address(0)) {
-            _setPrice(price);
-            return;
-        }
-
-        (bool ok, uint256 check) = _checkPrice();
-        if (!ok) revert CheckPriceUnavailable();
-
-        uint256 p = uint256(price);
-        if (!_withinBand(p, check))
-            revert PriceDeviationTooLarge(
-                price,
-                int256(check),
-                _deviationBps(p, check),
-                maxDiffBps
-            );
-
+        _requireInBand(price);
         _setPrice(price);
+        _afterManualPrice();
     }
 
     /// @notice Pushes `price` without consulting the check feed. Owner only;
@@ -111,6 +96,7 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     function setPriceUnchecked(int256 price) external override onlyOwner {
         (bool ok, uint256 check) = _checkPrice();
         uint80 roundId = _setPrice(price);
+        _afterManualPrice();
 
         emit PriceSetUnchecked(roundId, price, ok ? int256(check) : int256(0));
     }
@@ -158,7 +144,7 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
         _setCheckOracle(checkOracle_);
     }
 
-    function setMaxDiffBps(uint256 maxDiffBps_) external override onlyOwner {
+    function setMaxDiffBps(uint256 maxDiffBps_) external virtual override onlyOwner {
         _setMaxDiffBps(maxDiffBps_);
     }
 
@@ -197,6 +183,24 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
     // internals
     // ---------------------------------------------------------------------
 
+    /// @dev Runs after a price set by hand — owner or pusher. No-op here.
+    function _afterManualPrice() internal virtual {}
+
+    function _requireInBand(int256 price) internal view {
+        if (!checked()) return;
+        (bool ok, uint256 check) = _checkPrice();
+        if (!ok) revert CheckPriceUnavailable();
+
+        uint256 p = uint256(price);
+        if (!_withinBand(p, check))
+            revert PriceDeviationTooLarge(
+                price,
+                int256(check),
+                _deviationBps(p, check),
+                maxDiffBps
+            );
+    }
+
     /// @dev Reads the check feed and rescales it to `decimals`. Any failure
     /// mode of the feed surfaces as `ok == false`, never as a revert.
     function _checkPrice() internal view returns (bool ok, uint256 price) {
@@ -205,7 +209,8 @@ contract CheckedOracle is ManagedOracle, ICheckedOracle {
 
         try IHydraChainlinkOracle(feed).latestAnswer() returns (int256 answer) {
             if (answer <= 0) return (false, 0);
-            return (true, _scale(uint256(answer)));
+            uint256 scaled = _scale(uint256(answer));
+            return (scaled > 0, scaled);
         } catch {
             return (false, 0);
         }
