@@ -4,13 +4,13 @@
   "chainId": 222222,
   "commit": "57a2bc6",
   "blocks": [
-    82465,
-    82468
+    3093,
+    3096
   ],
   "addresses": {
-    "LooperFactory": "0x6cc8cC41EC0CFFFe44D8c33d7F8af7e9757d20B3",
-    "LooperPosition": "0xffe7285e7eBc975fE7B3BFc89055480a86a0601f",
-    "LooperLogic": "0x195C5EFAa658Ac3C40DF6138F1C3B948Ed2C83D7",
+    "LooperFactory": "0xfD5FA4b31258f6cC6Faa00C6d0a3847480435BA5",
+    "LooperPosition": "0xAB90A501a5bcdFAe29c63d519B8746E87a9575C9",
+    "LooperLogic": "0x30d154fB3DaA33cF3a3A23c0F89346dE9287f50f",
     "AavePool": "0x1b02E051683b5cfaC5929C25E84adb26ECf87B38"
   },
   "assets": {
