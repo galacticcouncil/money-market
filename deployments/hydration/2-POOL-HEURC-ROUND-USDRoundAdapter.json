@@ -1,0 +1,180 @@
+{
+  "address": "0xC01d06195Df25E71f4F896Eb3733011923D82B55",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "assetToX_",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "xToUsd_",
+          "type": "address"
+        },
+        {
+          "internalType": "string",
+          "name": "description_",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "assetToX",
+      "outputs": [
+        {
+          "internalType": "contract IHydraChainlinkOracle",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "decimals",
+      "outputs": [
+        {
+          "internalType": "uint8",
+          "name": "",
+          "type": "uint8"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "description",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestAnswer",
+      "outputs": [
+        {
+          "internalType": "int256",
+          "name": "answer",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestRoundData",
+      "outputs": [
+        {
+          "internalType": "uint80",
+          "name": "roundId",
+          "type": "uint80"
+        },
+        {
+          "internalType": "int256",
+          "name": "answer",
+          "type": "int256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "startedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint80",
+          "name": "answeredInRound",
+          "type": "uint80"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "xToUsd",
+      "outputs": [
+        {
+          "internalType": "contract AggregatorV3Interface",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "transactionHash": "0x57f54601e0d72f01067789fb2f05b9ff47ac5829099f532239c76a54921a2d96",
+  "receipt": {
+    "to": null,
+    "from": "0x71FeB8b2849101a6E62e3369eaAfDc6154CD0Bc0",
+    "contractAddress": "0xC01d06195Df25E71f4F896Eb3733011923D82B55",
+    "transactionIndex": 0,
+    "gasUsed": "640134",
+    "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "blockHash": "0x76ff5ccd93b4c913a8f70ed23a3fda8f4af22e978196172c76f3e917c1fb7607",
+    "transactionHash": "0x57f54601e0d72f01067789fb2f05b9ff47ac5829099f532239c76a54921a2d96",
+    "logs": [],
+    "blockNumber": 17960471,
+    "cumulativeGasUsed": "640134",
+    "status": 1,
+    "byzantium": true
+  },
+  "args": [
+    "0x00000104737461626c657377000004140000273c",
+    "0xF66f225AB0911017fC7694fd203091EBbF9fb267",
+    "2-Pool-HEURC/USD"
+  ],
+  "numDeployments": 1,
+  "solcInputHash": "fe4a60de70ed2a774843a57d8c721aa3",
+  "metadata": "{\"compiler\":{\"version\":\"0.8.10+commit.fc410830\"},\"language\":\"Solidity\",\"output\":{\"abi\":[{\"inputs\":[{\"internalType\":\"address\",\"name\":\"assetToX_\",\"type\":\"address\"},{\"internalType\":\"address\",\"name\":\"xToUsd_\",\"type\":\"address\"},{\"internalType\":\"string\",\"name\":\"description_\",\"type\":\"string\"}],\"stateMutability\":\"nonpayable\",\"type\":\"constructor\"},{\"inputs\":[],\"name\":\"assetToX\",\"outputs\":[{\"internalType\":\"contract IHydraChainlinkOracle\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"decimals\",\"outputs\":[{\"internalType\":\"uint8\",\"name\":\"\",\"type\":\"uint8\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"description\",\"outputs\":[{\"internalType\":\"string\",\"name\":\"\",\"type\":\"string\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestAnswer\",\"outputs\":[{\"internalType\":\"int256\",\"name\":\"answer\",\"type\":\"int256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestRoundData\",\"outputs\":[{\"internalType\":\"uint80\",\"name\":\"roundId\",\"type\":\"uint80\"},{\"internalType\":\"int256\",\"name\":\"answer\",\"type\":\"int256\"},{\"internalType\":\"uint256\",\"name\":\"startedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint80\",\"name\":\"answeredInRound\",\"type\":\"uint80\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"xToUsd\",\"outputs\":[{\"internalType\":\"contract AggregatorV3Interface\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"}],\"devdoc\":{\"kind\":\"dev\",\"methods\":{},\"version\":1},\"userdoc\":{\"kind\":\"user\",\"methods\":{},\"notice\":\"`assetToX \\u00d7 xToUsd` as a round source for a GatedOracle. The EMA leg has no round of its own, so the round is the block: a gate over this can take a new value in any later block, and its keeper decides when a change is worth a poke. A leg that fails or answers <= 0 makes the answer 0, which a gate treats as no round.\",\"version\":1}},\"settings\":{\"compilationTarget\":{\"contracts/USDRoundAdapter.sol\":\"USDRoundAdapter\"},\"evmVersion\":\"berlin\",\"libraries\":{},\"metadata\":{\"bytecodeHash\":\"ipfs\",\"useLiteralContent\":true},\"optimizer\":{\"enabled\":true,\"runs\":100000},\"remappings\":[]},\"sources\":{\"contracts/USDRoundAdapter.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\nimport {AggregatorV3Interface} from \\\"./dependencies/chainlink/AggregatorV3Interface.sol\\\";\\nimport {IHydraChainlinkOracle} from \\\"./dependencies/hydra-chainlink/IHydraChainlinkOracle.sol\\\";\\n\\n/// @notice `assetToX \\u00d7 xToUsd` as a round source for a GatedOracle. The EMA leg has no round of\\n/// its own, so the round is the block: a gate over this can take a new value in any later block,\\n/// and its keeper decides when a change is worth a poke. A leg that fails or answers <= 0 makes the\\n/// answer 0, which a gate treats as no round.\\ncontract USDRoundAdapter {\\n    uint8 public constant decimals = 8;\\n    uint256 internal constant ONE = 1e8;\\n\\n    IHydraChainlinkOracle public immutable assetToX;\\n    AggregatorV3Interface public immutable xToUsd;\\n    string public description;\\n\\n    constructor(address assetToX_, address xToUsd_, string memory description_) {\\n        require(IHydraChainlinkOracle(assetToX_).decimals() == decimals, \\\"assetToX decimals\\\");\\n        require(AggregatorV3Interface(xToUsd_).decimals() == decimals, \\\"xToUsd decimals\\\");\\n        assetToX = IHydraChainlinkOracle(assetToX_);\\n        xToUsd = AggregatorV3Interface(xToUsd_);\\n        description = description_;\\n    }\\n\\n    function latestRoundData()\\n        public\\n        view\\n        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)\\n    {\\n        roundId = uint80(block.number);\\n        answeredInRound = roundId;\\n        startedAt = block.timestamp;\\n        updatedAt = block.timestamp;\\n\\n        int256 a;\\n        int256 x;\\n        try assetToX.latestAnswer() returns (int256 v) {\\n            a = v;\\n        } catch {}\\n        try xToUsd.latestRoundData() returns (uint80, int256 v, uint256, uint256, uint80) {\\n            x = v;\\n        } catch {}\\n        if (a > 0 && x > 0) answer = int256((uint256(a) * uint256(x)) / ONE);\\n    }\\n\\n    function latestAnswer() external view returns (int256 answer) {\\n        (, answer, , , ) = latestRoundData();\\n    }\\n}\\n\",\"keccak256\":\"0x7bd7d0ea87707fc0cedd631f55e6d52a28bb6a07f9b2b60513ef17196a3c29ef\",\"license\":\"AGPL-3.0\"},\"contracts/dependencies/chainlink/AggregatorV3Interface.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n// Chainlink Contracts v0.8\\npragma solidity ^0.8.0;\\n\\n// solhint-disable-next-line interface-starts-with-i\\ninterface AggregatorV3Interface {\\n  function decimals() external view returns (uint8);\\n\\n  function description() external view returns (string memory);\\n\\n  function version() external view returns (uint256);\\n\\n  function getRoundData(\\n    uint80 _roundId\\n  ) external view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);\\n\\n  function latestRoundData()\\n    external\\n    view\\n    returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);\\n}\\n\",\"keccak256\":\"0xe86ddb6edb733d5d448cb965065f07c0c7d5369d636258a882019157fc1d8a06\",\"license\":\"MIT\"},\"contracts/dependencies/hydra-chainlink/IHydraChainlinkOracle.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.10;\\n\\ninterface IHydraChainlinkOracle {\\n    function latestAnswer() external view returns (int256);\\n\\n    function getAnswer(uint256 roundId) external view returns (int256);\\n\\n    function decimals() external view returns (uint8);\\n}\\n\",\"keccak256\":\"0x1f80d3cb2d88d9073a981947a4dd22c075d668456823cbeb53f9339d7f2c7423\",\"license\":\"MIT\"}},\"version\":1}",
+  "bytecode": "0x60c06040523480156200001157600080fd5b5060405162000a3238038062000a328339810160408190526200003491620002a1565b600860ff16836001600160a01b031663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa15801562000078573d6000803e3d6000fd5b505050506040513d601f19601f820116820180604052508101906200009e9190620003a5565b60ff1614620000e85760405162461bcd60e51b81526020600482015260116024820152706173736574546f5820646563696d616c7360781b60448201526064015b60405180910390fd5b600860ff16826001600160a01b031663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa1580156200012c573d6000803e3d6000fd5b505050506040513d601f19601f82011682018060405250810190620001529190620003a5565b60ff1614620001965760405162461bcd60e51b815260206004820152600f60248201526e78546f55736420646563696d616c7360881b6044820152606401620000df565b6001600160a01b03808416608052821660a0528051620001be906000906020840190620001c8565b505050506200040e565b828054620001d690620003d1565b90600052602060002090601f016020900481019282620001fa576000855562000245565b82601f106200021557805160ff191683800117855562000245565b8280016001018555821562000245579182015b828111156200024557825182559160200191906001019062000228565b506200025392915062000257565b5090565b5b8082111562000253576000815560010162000258565b80516001600160a01b03811681146200028657600080fd5b919050565b634e487b7160e01b600052604160045260246000fd5b600080600060608486031215620002b757600080fd5b620002c2846200026e565b92506020620002d38186016200026e565b60408601519093506001600160401b0380821115620002f157600080fd5b818701915087601f8301126200030657600080fd5b8151818111156200031b576200031b6200028b565b604051601f8201601f19908116603f011681019083821181831017156200034657620003466200028b565b816040528281528a868487010111156200035f57600080fd5b600093505b8284101562000383578484018601518185018701529285019262000364565b82841115620003955760008684830101525b8096505050505050509250925092565b600060208284031215620003b857600080fd5b815160ff81168114620003ca57600080fd5b9392505050565b600181811c90821680620003e657607f821691505b602082108114156200040857634e487b7160e01b600052602260045260246000fd5b50919050565b60805160a0516105f1620004416000396000818161011201526102df015260008181607c015261022e01526105f16000f3fe608060405234801561001057600080fd5b50600436106100725760003560e01c80637284e416116100505780637284e416146100f8578063e769d3261461010d578063feaf968c1461013457600080fd5b806319f29a0214610077578063313ce567146100c857806350d25bcd146100e2575b600080fd5b61009e7f000000000000000000000000000000000000000000000000000000000000000081565b60405173ffffffffffffffffffffffffffffffffffffffff90911681526020015b60405180910390f35b6100d0600881565b60405160ff90911681526020016100bf565b6100ea610173565b6040519081526020016100bf565b610100610187565b6040516100bf91906103cd565b61009e7f000000000000000000000000000000000000000000000000000000000000000081565b61013c610215565b6040805169ffffffffffffffffffff968716815260208101959095528401929092526060830152909116608082015260a0016100bf565b600061017d610215565b5091949350505050565b6000805461019490610440565b80601f01602080910402602001604051908101604052809291908181526020018280546101c090610440565b801561020d5780601f106101e25761010080835404028352916020019161020d565b820191906000526020600020905b8154815290600101906020018083116101f057829003601f168201915b505050505081565b60008060008060004394508490504292504291506000807f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa9250505080156102d1575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01682019092526102ce91810190610494565b60015b6102da576102dd565b91505b7f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff1663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa925050508015610382575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016820190925261037f918101906104cc565b60015b61038b57610393565b509193505050505b6000821380156103a35750600081135b156103c4576305f5e1006103b7828461051c565b6103c19190610580565b95505b50509091929394565b600060208083528351808285015260005b818110156103fa578581018301518582016040015282016103de565b8181111561040c576000604083870101525b50601f017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016929092016040019392505050565b600181811c9082168061045457607f821691505b6020821081141561048e577f4e487b7100000000000000000000000000000000000000000000000000000000600052602260045260246000fd5b50919050565b6000602082840312156104a657600080fd5b5051919050565b805169ffffffffffffffffffff811681146104c757600080fd5b919050565b600080600080600060a086880312156104e457600080fd5b6104ed866104ad565b9450602086015193506040860151925060608601519150610510608087016104ad565b90509295509295909350565b6000817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff048311821515161561057b577f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b500290565b6000826105b6577f4e487b7100000000000000000000000000000000000000000000000000000000600052601260045260246000fd5b50049056fea2646970667358221220394552f59e862bd895e8c99fc70ca3ba0e48560d12c868e7d5e5f6d2ab11e28f64736f6c634300080a0033",
+  "deployedBytecode": "0x608060405234801561001057600080fd5b50600436106100725760003560e01c80637284e416116100505780637284e416146100f8578063e769d3261461010d578063feaf968c1461013457600080fd5b806319f29a0214610077578063313ce567146100c857806350d25bcd146100e2575b600080fd5b61009e7f000000000000000000000000000000000000000000000000000000000000000081565b60405173ffffffffffffffffffffffffffffffffffffffff90911681526020015b60405180910390f35b6100d0600881565b60405160ff90911681526020016100bf565b6100ea610173565b6040519081526020016100bf565b610100610187565b6040516100bf91906103cd565b61009e7f000000000000000000000000000000000000000000000000000000000000000081565b61013c610215565b6040805169ffffffffffffffffffff968716815260208101959095528401929092526060830152909116608082015260a0016100bf565b600061017d610215565b5091949350505050565b6000805461019490610440565b80601f01602080910402602001604051908101604052809291908181526020018280546101c090610440565b801561020d5780601f106101e25761010080835404028352916020019161020d565b820191906000526020600020905b8154815290600101906020018083116101f057829003601f168201915b505050505081565b60008060008060004394508490504292504291506000807f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa9250505080156102d1575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01682019092526102ce91810190610494565b60015b6102da576102dd565b91505b7f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff1663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa925050508015610382575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016820190925261037f918101906104cc565b60015b61038b57610393565b509193505050505b6000821380156103a35750600081135b156103c4576305f5e1006103b7828461051c565b6103c19190610580565b95505b50509091929394565b600060208083528351808285015260005b818110156103fa578581018301518582016040015282016103de565b8181111561040c576000604083870101525b50601f017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016929092016040019392505050565b600181811c9082168061045457607f821691505b6020821081141561048e577f4e487b7100000000000000000000000000000000000000000000000000000000600052602260045260246000fd5b50919050565b6000602082840312156104a657600080fd5b5051919050565b805169ffffffffffffffffffff811681146104c757600080fd5b919050565b600080600080600060a086880312156104e457600080fd5b6104ed866104ad565b9450602086015193506040860151925060608601519150610510608087016104ad565b90509295509295909350565b6000817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff048311821515161561057b577f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b500290565b6000826105b6577f4e487b7100000000000000000000000000000000000000000000000000000000600052601260045260246000fd5b50049056fea2646970667358221220394552f59e862bd895e8c99fc70ca3ba0e48560d12c868e7d5e5f6d2ab11e28f64736f6c634300080a0033",
+  "devdoc": {
+    "kind": "dev",
+    "methods": {},
+    "version": 1
+  },
+  "userdoc": {
+    "kind": "user",
+    "methods": {},
+    "notice": "`assetToX × xToUsd` as a round source for a GatedOracle. The EMA leg has no round of its own, so the round is the block: a gate over this can take a new value in any later block, and its keeper decides when a change is worth a poke. A leg that fails or answers <= 0 makes the answer 0, which a gate treats as no round.",
+    "version": 1
+  },
+  "storageLayout": {
+    "storage": [
+      {
+        "astId": 1939,
+        "contract": "contracts/USDRoundAdapter.sol:USDRoundAdapter",
+        "label": "description",
+        "offset": 0,
+        "slot": "0",
+        "type": "t_string_storage"
+      }
+    ],
+    "types": {
+      "t_string_storage": {
+        "encoding": "bytes",
+        "label": "string",
+        "numberOfBytes": "32"
+      }
+    }
+  }
+}

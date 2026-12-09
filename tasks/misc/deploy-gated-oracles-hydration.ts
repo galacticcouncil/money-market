@@ -165,12 +165,6 @@ export const GATED_ADAPTERS: AdapterSpec[] = [
     gated: "SOL",
   },
   {
-    name: "2-POOL-HEURC",
-    replaces: "0x71691b7EE575a2842b242cE8E0AEcdB0e031B725",
-    assetToX: "0x00000102737461626c657377000004140000273c",
-    gated: "EUR",
-  },
-  {
     name: "WSTETH",
     replaces: "0x78F2cE6E1359bFbcaCD1874c20486C9D7aa4022a",
     assetToX: "0xBE6B91cCb5b41e68426Dcb584830A360093c2775",
@@ -184,22 +178,25 @@ export const GATED_ADAPTERS: AdapterSpec[] = [
   },
 ];
 
-// HOLLAR stablepool shares, priced by the share in the pool's other asset × that asset's USD
-// price, gated by the share in HOLLAR (HOLLAR = $1). day EMAs: holding a pool off for a day is
-// what it would take to move either leg.
-const stableDay = (a: number, b: number) =>
-  `0x00000104737461626c657377${a.toString(16).padStart(8, "0")}${b
+// HOLLAR stablepool shares keep the price they have: the 10-min EMA of the share in HOLLAR,
+// HOLLAR = $1. the gate passes it only within band of the day EMA of the share in the pool's
+// other asset × that asset's USD price (a gate above, or DIA's rate feed): DIA vetoes, never sets.
+const stable = (period: string) => (a: number, b: number) =>
+  `0x000001${period}737461626c657377${a.toString(16).padStart(8, "0")}${b
     .toString(16)
     .padStart(8, "0")}`;
+const stable10 = stable("02");
+const stableDay = stable("04");
 const HOLLAR = 222;
+export const HOLLAR_USD = 100_000_000;
 
 type PoolSpec = {
   name: string; // reserve symbol in markets/hydration
   description: string;
-  replaces: string; // live AaveOracle source: the 10-min share-in-HOLLAR EMA
+  replaces: string; // live AaveOracle source
+  shareInHollar: string;
   shareInX: string;
-  xToUSD: "USDC" | "USDT" | `0x${string}`; // a gate above, or DIA's rate feed
-  check: string;
+  xToUSD: "USDC" | "USDT" | "EUR" | `0x${string}`; // a gate above, or DIA's rate feed
   maxDiffBps: number;
 };
 
@@ -208,23 +205,21 @@ const pool = (
   id: number,
   x: number,
   xToUSD: PoolSpec["xToUSD"],
-  maxDiffBps: number
+  maxDiffBps: number,
+  replaces = stable10(HOLLAR, id)
 ): PoolSpec => ({
   name,
   description: `${name.replace("2-POOL", "2-Pool")}/USD`,
-  replaces: `0x00000102737461626c657377000000de${id
-    .toString(16)
-    .padStart(8, "0")}`,
+  replaces,
+  shareInHollar: stable10(HOLLAR, id),
   shareInX: stableDay(x, id),
   xToUSD,
-  check: stableDay(HOLLAR, id),
   maxDiffBps,
 });
 
 export const GATED_POOLS: PoolSpec[] = [
   pool("2-POOL-HUSDC", 110, 1003, "USDC", 200),
   pool("2-POOL-HUSDT", 111, 1002, "USDT", 200),
-  // sUSDS / sUSDe: DIA's rate feeds, which the pools also peg to
   pool(
     "2-POOL-HUSDS",
     112,
@@ -241,10 +236,22 @@ export const GATED_POOLS: PoolSpec[] = [
   ),
   pool("2-POOL-HUSDC.WH", 114, 1021, "USDC", 200),
   pool("2-POOL-HUSDT.WH", 115, 1023, "USDT", 200),
+  // was aEURC per share × raw DIA EUR: moves onto the HOLLAR basis of the pools above
+  pool(
+    "2-POOL-HEURC",
+    10044,
+    1044,
+    "EUR",
+    300,
+    "0x71691b7EE575a2842b242cE8E0AEcdB0e031B725"
+  ),
 ];
 
 export const gatedDeploymentName = (name: string) => `${name}-GatedOracle`;
-export const roundDeploymentName = (name: string) =>
+export const hollarDeploymentName = "HOLLAR-ONE-ManagedOracle";
+export const poolPriceDeploymentName = (name: string) =>
+  `${name}-PRICE-USDRoundAdapter`;
+export const poolCheckDeploymentName = (name: string) =>
   `${name}-ROUND-USDRoundAdapter`;
 // a USDT-quoted check waits while the USDT gate holds an eligible round (GatedQuoteAdapter);
 // a check over a fixed second leg is a plain product (USDOracleAdapter)
@@ -369,16 +376,36 @@ task(
       );
     }
 
+    const hollar = pools.length
+      ? await hre.deployments.deploy(hollarDeploymentName, {
+          from: deployer,
+          contract: "ManagedOracle",
+          args: ["HOLLAR/USD", 1, owner, HOLLAR_USD],
+          log: true,
+        })
+      : undefined;
     for (const p of pools) {
       const xToUSD = p.xToUSD.startsWith("0x")
         ? p.xToUSD
         : (await hre.deployments.get(gatedDeploymentName(p.xToUSD))).address;
-      const round = await hre.deployments.deploy(roundDeploymentName(p.name), {
-        from: deployer,
-        contract: "USDRoundAdapter",
-        args: [p.shareInX, xToUSD, p.description],
-        log: true,
-      });
+      const price = await hre.deployments.deploy(
+        poolPriceDeploymentName(p.name),
+        {
+          from: deployer,
+          contract: "USDRoundAdapter",
+          args: [p.shareInHollar, hollar!.address, p.description],
+          log: true,
+        }
+      );
+      const check = await hre.deployments.deploy(
+        poolCheckDeploymentName(p.name),
+        {
+          from: deployer,
+          contract: "USDRoundAdapter",
+          args: [p.shareInX, xToUSD, p.description],
+          log: true,
+        }
+      );
       const dep = await hre.deployments.deploy(gatedDeploymentName(p.name), {
         from: deployer,
         contract: "GatedOracle",
@@ -386,8 +413,8 @@ task(
           p.description,
           1,
           owner,
-          round.address,
-          p.check,
+          price.address,
+          check.address,
           p.maxDiffBps,
           thresholdAdmin,
         ],

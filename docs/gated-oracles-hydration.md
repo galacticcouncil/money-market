@@ -45,8 +45,9 @@ has to agree with Hydration's own market before it is stored.
   would accept has waited `LAG_S` since it first appeared for the current cursor — the clock
   doesn't reset on newer publications), `refused` (price frozen), `check-down`, `source-down`,
   `stale` (nothing newer for `MAX_STALE_S`, default 48 h — USDT/USD went 38 h), `stale-leg` (a
-  pool gate's raw USD input — DIA sUSDS / sUSDe, median 1.3 h, max 24 h between writes — silent for
-  `LEG_MAX_STALE_S`, default 36 h; the block round would otherwise hide it), `unreadable`; plus
+  pool gate's check rests on a raw USD input — DIA sUSDS / sUSDe, median 1.3 h, max 24 h between
+  writes — silent for `LEG_MAX_STALE_S`, default 36 h; the block round would otherwise hide it),
+  `unreadable`; plus
   keeper balance under `MIN_BALANCE_ETH` and the watcher unable to read the chain. Problems
   clear only when the cursor advances; recoveries post too. Alerts page across messages, and a
   transition is only recorded once its page was delivered. Both services start each gate on its
@@ -84,9 +85,10 @@ Consumers moved by `tasks/proposals/dia-gated-oracles.ts` (Root, one batch):
 
 - `AaveOracle.setAssetSources` for USDC, USDC.wh, USDT, USDT.wh, WBTC, DOT, tBTC, ETH, PAXG,
   SOL, EURC, HYPE, ZEC, NEAR → their GatedOracle;
-- vDOT, 2-Pool-GDOT, 2-Pool-GETH, 3-Pool, 2-Pool-GSOL, 2-Pool-HEURC, wstETH, jitoSOL →
+- vDOT, 2-Pool-GDOT, 2-Pool-GETH, 3-Pool, 2-Pool-GSOL, wstETH, jitoSOL →
   new `USDOracleAdapter`s with the same asset leg and the GatedOracle as the USD leg
   (the live adapters multiply by the raw DIA feed);
+- the seven HOLLAR pool shares → their pool gates (below);
 - `stableswap.updateAssetPegSource(10044, aEURC, MMOracle(gated EUR/USD))` — pool 10044
   pegs to the DIA EUR/USD feed directly today.
 
@@ -169,36 +171,44 @@ converted at the accepted USDT/USD price. A Root dry run emitted 22 distinct
 
 ## HOLLAR stablepool shares (2-Pool-H*)
 
-The six HOLLAR stablepools were priced by their own 10-min share EMA in HOLLAR, HOLLAR taken
-at $1 — the chain EMA was the price. Their reserves can't be read from the EVM (a pool's
-account is not an H160), so the net-asset-value route is closed; each share gets a
-`GatedOracle` built only from what can't be moved cheaply:
+The HOLLAR stablepool shares keep the price they have: the 10-min EMA of the share in HOLLAR,
+HOLLAR taken at $1. DIA only gates it. Their reserves can't be read from the EVM (a pool's
+account is not an H160), so there is no net-asset-value route; each share gets a `GatedOracle`:
 
-- source: `USDRoundAdapter` = day EMA of the share in the pool's other asset × that asset's
-  USD price (the USDC/USDT gate, or DIA's sUSDS/sUSDe rate). The EMA has no round of its own, so
-  the adapter's round is the block: the gate can follow the EMA with the USD leg flat (USDT/USD
-  went 24 h median, 38 h max between updates). The keeper pokes these on a move of
-  `MIN_MOVE_BPS` (5) or every `HEARTBEAT_S` (6 h).
-- check: day EMA of the share in HOLLAR, as before but over a day.
-- They disagree only when the pool's day-long HOLLAR price disagrees with the other asset's
-  USD price: a HOLLAR depeg, a bad sUSDS/sUSDe print (the raw rate feeds get a check this way),
-  or a pool held off for a day.
+- source: `USDRoundAdapter` = 10-min EMA of the share in HOLLAR × `HOLLAR-ONE-ManagedOracle`
+  ($1, owner aave manager) — for the six HUSD pools the exact source the AaveOracle reads today.
+  The EMA has no round of its own, so the adapter's round is the block; the keeper pokes these on
+  a move of `MIN_MOVE_BPS` (5) or every `HEARTBEAT_S` (6 h).
+- check: `USDRoundAdapter` = day EMA of the share in the pool's other asset × that asset's USD
+  price (the USDC / USDT / EUR gate, or DIA's sUSDS / sUSDe rate).
+- They disagree when the 10-min HOLLAR price of the share runs away from what a day of the other
+  asset and its USD price say: the pool pushed around for ten minutes, a HOLLAR depeg, or a bad
+  sUSDS / sUSDe print. The gate then refuses and the share keeps its last price; DIA can move the
+  check, never the price.
 
-| Reserve | Pool | Price leg | Band | Backtest max (60 d) |
+| Reserve | Pool | Check's USD leg | Band | Backtest max (60 d) |
 |---|---|---|---|---|
-| 2-Pool-HUSDC | 110 HOLLAR/aUSDC | gated USDC | 200 | 73 bps |
-| 2-Pool-HUSDT | 111 HOLLAR/aUSDT | gated USDT | 200 | 112 bps |
-| 2-Pool-HUSDS | 112 HOLLAR/sUSDS | DIA sUSDs/USD | 300 | 248 bps |
-| 2-Pool-HUSDe | 113 HOLLAR/sUSDe | DIA sUSDe/USD | 300 | 239 bps |
-| 2-Pool-HUSDC.wh | 114 HOLLAR/aUSDC | gated USDC | 200 | 69 bps |
-| 2-Pool-HUSDT.wh | 115 HOLLAR/aUSDT | gated USDT | 200 | 107 bps |
+| 2-Pool-HUSDC | 110 HOLLAR/aUSDC | gated USDC | 200 | 80 bps |
+| 2-Pool-HUSDT | 111 HOLLAR/aUSDT | gated USDT | 200 | 109 bps |
+| 2-Pool-HUSDS | 112 HOLLAR/sUSDS | DIA sUSDs/USD | 300 | 255 bps |
+| 2-Pool-HUSDe | 113 HOLLAR/sUSDe | DIA sUSDe/USD | 300 | 246 bps |
+| 2-Pool-HUSDC.wh | 114 HOLLAR/aUSDC | gated USDC | 200 | 83 bps |
+| 2-Pool-HUSDT.wh | 115 HOLLAR/aUSDT | gated USDT | 200 | 106 bps |
+| 2-Pool-HEURC | 10044 HOLLAR/aEURC | gated EUR | 300 | 104 bps |
 
-- At enactment these prices step down 36–70 bps: in-pool HOLLAR sits ~0.3–0.4 % above $1, so
-  the HOLLAR-at-par valuation overstated the shares.
-- A real depeg of the other asset moves the source at once and the day EMA hours later, so the
-  gate freezes the share price until the EMA catches up; the TC can widen the band meanwhile.
-- The keeper pokes USDT/USD, USDC/USD, then the pool gates, so a pool follows its quote in the
-  same pass. Fork rehearsal: a +10 % sUSDS print refused at 960 bps, AaveOracle unchanged.
+- the six HUSD pools don't step at enactment (fork: ±0.1 bps, a poke behind the EMA).
+- 2-Pool-HEURC moves off aEURC per share × raw DIA EUR onto the HOLLAR basis of the others: a
+  step of the in-pool EUR premium over DIA (fork: +17 bps; +72–83 bps at the end of the backtest).
+- a real depeg of the other asset moves the check's USD leg at once and its day EMA hours later,
+  so the gate can refuse for a while; the TC can widen the band meanwhile.
+- the pool gates go last in the keeper's pass, after the USDC / USDT / EUR gates their checks use.
+
+Fork rehearsal of the pool gates (finalized head 17,959,773, fresh fork): the 18 DIA gates and
+7 adapters reused at their mainnet addresses, 16 new contracts; the proposal enacts (28
+`AssetSourceUpdated`, 10044 peg on the gated EUR), each pool reserve reads its gate and the
+gate's candidate is the share-in-HOLLAR EMA. DIA sUSDS +1.5 %: the HUSDS candidate stays the
+EMA, 43 bps from the check, pokes; +5 %: 375 bps, refused, price held; rate 0: check
+unavailable, refused.
 
 Fork rehearsal of the review fixes (finalized head 17,857,498, fresh fork, no rewinds): a
 reverting `setAssetSources` through the fallible path failed the batch with

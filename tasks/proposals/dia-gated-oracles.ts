@@ -2,10 +2,10 @@
 //
 // money-market sources: every DIA-fed reserve moves onto its GatedOracle, every
 // USDOracleAdapter that multiplied by a raw DIA feed onto its gated twin, each HOLLAR pool share
-// onto its gate, and the pool 10044 peg (aEURC) onto the gated EUR/USD. deploy first:
-// deploy-gated-oracles-hydration. Root, atomic: the aave-manager call goes through
-// dispatchAsFallible + dispatchEvmCall, so an EVM revert fails the whole batch. the preflight
-// refuses to build unless every gate and adapter is wired as specified.
+// onto a gate over its share-in-HOLLAR EMA, and the pool 10044 peg (aEURC) onto the gated
+// EUR/USD. deploy first: deploy-gated-oracles-hydration. Root, atomic: the aave-manager call
+// goes through dispatchAsFallible + dispatchEvmCall, so an EVM revert fails the whole batch. the
+// preflight refuses to build unless every gate and adapter is wired as specified.
 //
 // MARKET_NAME=Hydration HARDHAT_NETWORK=hydration FORK=hydration npx hardhat dia-gated-oracles
 //
@@ -29,11 +29,14 @@ import {
   GATED_ORACLES,
   GATED_ADAPTERS,
   GATED_POOLS,
+  HOLLAR_USD,
   TC_EMERGENCY_ADMIN,
   gatedDeploymentName,
   adapterDeploymentName,
   checkDeploymentName,
-  roundDeploymentName,
+  hollarDeploymentName,
+  poolCheckDeploymentName,
+  poolPriceDeploymentName,
 } from "../misc/deploy-gated-oracles-hydration";
 
 const HEURC_POOL = 10044;
@@ -169,20 +172,35 @@ task(
       ).address
     );
   }
+  const hollar = (await hre.deployments.get(hollarDeploymentName)).address;
+  const one = at(hollar, [...FEED_ABI, ...GATE_ABI]);
+  await expect("HOLLAR/USD owner", one.owner(), admin);
+  await expect("HOLLAR/USD answer", one.latestAnswer(), HOLLAR_USD);
   for (const p of GATED_POOLS) {
-    const round = (await hre.deployments.get(roundDeploymentName(p.name)))
+    const price = (await hre.deployments.get(poolPriceDeploymentName(p.name)))
+      .address;
+    const check = (await hre.deployments.get(poolCheckDeploymentName(p.name)))
       .address;
     const usd = p.xToUSD.startsWith("0x")
       ? p.xToUSD
       : (await hre.deployments.get(gatedDeploymentName(p.xToUSD))).address;
-    const c = at(round, LEGS_ABI);
-    await expect(`${p.name} round assetToX`, c.assetToX(), p.shareInX);
-    await expect(`${p.name} round xToUsd`, c.xToUsd(), usd);
-    await gate(p.name, round, p.check, p.maxDiffBps);
+    const pc = at(price, LEGS_ABI);
+    await expect(`${p.name} price assetToX`, pc.assetToX(), p.shareInHollar);
+    await expect(`${p.name} price xToUsd`, pc.xToUsd(), hollar);
+    const cc = at(check, LEGS_ABI);
+    await expect(`${p.name} check assetToX`, cc.assetToX(), p.shareInX);
+    await expect(`${p.name} check xToUsd`, cc.xToUsd(), usd);
+    await gate(p.name, price, check, p.maxDiffBps);
   }
 
   const fmt8 = (v) => (Number(v.toString()) / 1e8).toFixed(8);
-  const pools = new Set(GATED_POOLS.map((p) => p.name));
+  // a gate a poke behind its source still matches within a few bps; a pool moving off another
+  // basis (HEURC: aEURC × DIA EUR) steps by the in-pool premium over DIA
+  const rebased = new Set(
+    GATED_POOLS.filter((p) => !same(p.replaces, p.shareInHollar)).map(
+      (p) => p.name
+    )
+  );
   for (const r of rows) {
     r.asset = reserves[r.symbol];
     if (!r.asset)
@@ -205,8 +223,7 @@ task(
         hre.ethers.provider
       ).latestAnswer(),
     ]);
-    // a gate a poke behind its source still matches within a few bps; pools step by design
-    const p = parity(old, next, pools.has(r.symbol) ? 100 : 50);
+    const p = parity(old, next, rebased.has(r.symbol) ? 150 : 50);
     if (!p.ok)
       problems.push(
         `${r.symbol}: next source ${

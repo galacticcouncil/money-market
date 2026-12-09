@@ -17,6 +17,7 @@ const ABI = [
   "function checkPrice() view returns (bool ok, int256 price)",
   "function description() view returns (string)",
   "function source() view returns (address)",
+  "function checkOracle() view returns (address)",
 ];
 const ROUND_ABI = [
   "function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)",
@@ -45,30 +46,32 @@ export function bps(a, b) {
   return `${tenths / 10n}.${tenths % 10n}`;
 }
 
+const LEGS_ABI = [
+  "function assetToX() view returns (address)",
+  "function xToUsd() view returns (address)",
+];
+
 /**
  * Reads what a gate is once: its name, whether its source is a block-round composite (it has an
- * EMA leg, `assetToX`) and, for one, the USD leg whose own age the block round hides.
+ * EMA leg, `assetToX`) and, for a composite check, the USD leg whose own age the block round hides.
  */
 export async function initGate(address, provider) {
   const c = new ethers.Contract(address, ABI, provider);
-  const [name, src] = await Promise.all([
+  const [name, src, check] = await Promise.all([
     c.description(),
     c.source(),
+    c.checkOracle(),
     c.previewPoke(),
   ]);
-  const adapter = new ethers.Contract(
-    src,
-    [
-      "function assetToX() view returns (address)",
-      "function xToUsd() view returns (address)",
-    ],
-    provider
-  );
-  const derived = await adapter.assetToX().then(
-    () => true,
-    () => false
-  );
-  const leg = derived ? await adapter.xToUsd() : null;
+  const derived = await new ethers.Contract(src, LEGS_ABI, provider)
+    .assetToX()
+    .then(
+      () => true,
+      () => false
+    );
+  const leg = await new ethers.Contract(check, LEGS_ABI, provider)
+    .xToUsd()
+    .catch(() => null);
   return { c, meta: { key: address, name, derived, leg } };
 }
 
@@ -92,7 +95,7 @@ export async function initGates(addresses, init) {
  * accepted cursor: it starts when a newer round first appears and is kept until the cursor moves,
  * so a source publishing faster than the lag can't keep resetting it.
  *
- * states: ok, source-down, check-down, unpoked (keeper), refused (gate), stale-leg (a composite's
+ * states: ok, source-down, check-down, unpoked (keeper), refused (gate), stale-leg (a composite check's
  * USD input silent), stale (source silent).
  */
 export function assess(r, prev, nowS, cfg) {
@@ -173,11 +176,11 @@ export function describe(state, r, nowS, keeper, cfg) {
     case "source-down":
       return `${r.name}: the source isn't answering → nothing to copy, ${held}. likely: the DIA adapter, or one leg of a pool adapter, failing`;
     case "stale-leg":
-      return `${r.name}: its USD input ${short(r.leg)} last published ${span(
-        now - r.legUpdatedAt
-      )} ago (limit ${span(
+      return `${r.name}: its check's USD input ${short(
+        r.leg
+      )} last published ${span(now - r.legUpdatedAt)} ago (limit ${span(
         BigInt(cfg.legMaxStaleS)
-      )}) → the share price rests on an old rate though the gate looks fresh. likely: DIA's updater stopped writing that rate`;
+      )}) → the gate vetoes against an old rate. likely: DIA's updater stopped writing that rate`;
     case "stale":
       return `${r.name}: nothing newer from the source for ${span(
         now - r.storedAt
@@ -195,7 +198,8 @@ export function describe(state, r, nowS, keeper, cfg) {
 export function recovery(was, r) {
   if (was === "source-down") return `${r.name}: source answering again`;
   if (was === "stale") return `${r.name}: source published again`;
-  if (was === "stale-leg") return `${r.name}: USD input published again`;
+  if (was === "stale-leg")
+    return `${r.name}: check's USD input published again`;
   if (was === "unreadable") return `${r.name}: readable again`;
   return `${r.name}: caught up — the gate copied a newer round (price ${usd(
     r.stored
