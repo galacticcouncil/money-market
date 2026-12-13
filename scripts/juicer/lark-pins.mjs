@@ -111,6 +111,25 @@ PROFILES.lark0eth={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lar
  depositor:{...PROFILES.lark0.depositor,usd:{ETH:100000},caps:{ETH:100n*10n**18n}},
  stack:{keeperRpcUrls:['https://node0.lark.hydration.cloud','https://0.lark.hydration.cloud'],
   keeperEnv:PROFILES.lark0.stack.keeperEnv,bots:PROFILES.lark0.stack.bots}};
+// lark 0 reforked 26 nov from mainnet, which has run jETH since 6 nov: launch-deploy.mjs adopts mainnet's
+// launch manifest (the fork carries that deployment) and adds jBTC, then jBTC's own referendum, with only
+// lark-only steps around them
+PROFILES.lark0btc={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lark0-20261126',launch:true,
+ // reforked 27 nov 11:4x UTC from mainnet #17,500,106 (0x962dc3e1…332e), runtime 458; contracts built from 7ad5ba2
+ genesis:'0x904fd5d4572735385e747bddc03f6b5f56bd5deb50a389dac6a3f6c004bd6b24',commit:'7ad5ba234191fcade6bdada7beb36147027076c9',
+ rpc:'https://node0.lark.hydration.cloud',ws:'wss://node0.lark.hydration.cloud',
+ names:{...PROFILES.lark0.names,vaults:{TBTC:PROFILES.lark0.names.vaults.TBTC}},collateral:{TBTC:TOKENS.TBTC},
+ // pool 143's fee is mainnet's already; the referendum leaves it
+ primePool:{...PROFILES.lark0.primePool,feePpm:null},
+ // the user's fill (27 nov): the depositors take jBTC to its cap over 10 h
+ depositor:{...PROFILES.lark0.depositor,usd:{TBTC:100000},caps:{TBTC:222n*10n**16n},fill:true},
+ // mainnet's keeper build and entry limit: the fork carries mainnet's pools and prices
+ images:{keeper:'galacticcouncil/juicer-keeper',bots:'galacticcouncil/juicer-lark-bots'},
+ // no arbitrageur on a fork: the loop's entries left PRIME 41 bps rich, past the keepers' 40.
+ // the arb sells it back to 35 bps (lark-launch-arb.mjs), so entries pay 37-38
+ stack:{keeperRpcUrls:['https://node0.lark.hydration.cloud','https://0.lark.hydration.cloud'],manifestConfig:'juicer-lark0-20261126-manifest-v2',
+  keeperEnv:{...PROFILES.lark0.stack.keeperEnv,ENTRY_MAX_COST_BPS:'40'},
+  bots:{markets:{BOT_INTERVAL_MS:'5000',PEG_SELL_PROFIT_BPS:'35',PEG_BUY_PROFIT_BPS:'4'}}}};
 // the least PRIME lane cap (bps) inside a profit-seeking arb's band: the pool rests up to its fee
 // plus the arb's profit off the oracle, the loop pays the fee again, and a bp each goes to its own
 // impact and an unmatched intent's solver haircut

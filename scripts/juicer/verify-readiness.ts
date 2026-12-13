@@ -53,6 +53,9 @@ const HARVESTER = req("JUICER_HARVESTER");
 const EXECUTION = req("JUICER_EXECUTION_CONTROLLER");
 const EXECUTION_POLICY = JSON.parse(req("JUICER_EXECUTION_POLICY"));
 const VAULTS = req("JUICER_VAULTS").split(",").map((v) => v.trim()).filter(Boolean);
+// vaults an earlier referendum opened: in the system-wide sets (harvester, loop shares, discount), not checked against this plan
+const LIVE_VAULTS = (process.env.JUICER_LIVE_VAULTS || "").split(",").map((v) => v.trim()).filter(Boolean);
+const ALL_VAULTS = [...VAULTS, ...LIVE_VAULTS];
 const SWAPPER = process.env.JUICER_SWAPPER;
 const GUARDIAN = process.env.JUICER_GUARDIAN;
 const LOOPER = process.env.JUICER_LOOPER;
@@ -93,8 +96,8 @@ for (const address of [SYNTH, SUBLOOP, HARVESTER, EXECUTION, FEES, FEE_RECIPIENT
     throw new Error(`invalid or zero deployment address: ${address}`);
   }
 }
-if (VAULTS.length === 0 || new Set(VAULTS.map(v => v.toLowerCase())).size !== VAULTS.length) {
-  throw new Error("JUICER_VAULTS must contain a nonempty, unique list");
+if (VAULTS.length === 0 || new Set(ALL_VAULTS.map(v => v.toLowerCase())).size !== ALL_VAULTS.length) {
+  throw new Error("JUICER_VAULTS must contain a nonempty list, unique and apart from JUICER_LIVE_VAULTS");
 }
 if (!Number.isInteger(DISCOUNT_BPS) || DISCOUNT_BPS < 0 || DISCOUNT_BPS > 10000
     || !Number.isInteger(LOOP_BPS) || LOOP_BPS < 0 || LOOP_BPS > 10000 || (LOOP_CAP && LOOP_CAP.lte(0))
@@ -570,9 +573,9 @@ async function main() {
       add("F. Wiring", "harvester exposes vaultCount()", false, "reverted — Harvester predates the dedup/removal upgrade");
     } else {
       const vaultCount = Number(vcRaw);
-      add("F. Wiring", `harvester registry has ${VAULTS.length} vault(s)`, vaultCount === VAULTS.length, `got ${vaultCount}`);
+      add("F. Wiring", `harvester registry has ${ALL_VAULTS.length} vault(s)`, vaultCount === ALL_VAULTS.length, `got ${vaultCount}`);
     }
-    for (const v of VAULTS) {
+    for (const v of ALL_VAULTS) {
       const reg = await sread(() => harvC.isRegistered(v));
       add("F. Wiring", `harvester registered ${v}`, reg === true, reg === undefined ? "isRegistered() reverted" : "");
     }
@@ -581,7 +584,7 @@ async function main() {
     // must be registered or the whole shared harvest reverts.
     let registeredShares = ethers.BigNumber.from(0);
     let sharesOk = true;
-    for (const v of VAULTS) {
+    for (const v of ALL_VAULTS) {
       const s = await sread(() => loopC.sharesOf(v));
       if (s === undefined) sharesOk = false;
       else registeredShares = registeredShares.add(s);
@@ -797,7 +800,7 @@ async function main() {
       && DISCOUNT_BPS <= 10000 && rate !== undefined && Number(rate) === DISCOUNT_BPS);
     const participants = await sread(() => discount.vaults());
     add(group, "exact approved discount participant set", Array.isArray(participants)
-      && participants.length === VAULTS.length && VAULTS.every(v => participants.some((p: string) => eq(p, v))));
+      && participants.length === ALL_VAULTS.length && ALL_VAULTS.every(v => participants.some((p: string) => eq(p, v))));
     const loop = await sread(() => discount.loop());
     if (LOOP_CAP || LOOP_BPS > 0) {
       add(group, "SubLoop enrolled at its own rate", eq(loop, SUBLOOP));

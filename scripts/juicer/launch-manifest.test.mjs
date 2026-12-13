@@ -8,9 +8,10 @@ import {fileURLToPath} from 'node:url';
 import {VAULTS,ROLES,launchVaults,roundingPolicy,readinessEnv,token} from './launch-manifest.mjs';
 const here=fileURLToPath(new URL('.',import.meta.url));
 
-test('jETH launches alone on GIGAETH, capped at 44.4, jBTC joins later by name, nothing else', () => {
- assert.deepEqual(launchVaults().map(v=>[v.key,v.assetId,v.symbol,v.cap]),[['ETH',4200,'jETH',44_400_000_000_000_000_000n]]);
- assert.deepEqual(launchVaults('TBTC').map(v=>v.symbol),['jBTC']);
+test('jETH launches alone on GIGAETH, capped at 44.4, jBTC joins later by name at 2.22 tBTC, nothing else', () => {
+ assert.deepEqual(launchVaults().map(v=>[v.key,v.assetId,v.symbol,v.cap,v.shareAssetId]),[['ETH',4200,'jETH',44_400_000_000_000_000_000n,5551]]);
+ assert.deepEqual(launchVaults('ETH,TBTC').map(v=>[v.symbol,v.name,v.cap,v.shareAssetId]),
+  [['jETH','Juicer ETH',44_400_000_000_000_000_000n,5551],['jBTC','Juicer BTC',2_220_000_000_000_000_000n,5552]]);
  assert.throws(()=>launchVaults('ETH,ETH'),/comma list/);
  assert.throws(()=>launchVaults('DOT'),/unknown vault DOT/);
  assert.equal(token(VAULTS.ETH.assetId),'0x0000000000000000000000000000000100001068');
