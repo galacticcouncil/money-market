@@ -20,6 +20,7 @@ function teach(decoder, manifest, out) {
     [a.controller]: "ExecutionController", [a.discount]: "JuicerDiscount", [a.synth]: "jsHOLLAR synthetic", [a.adapter]: "HydraAugustus adapter",
     [manifest.governance]: "governance (AaveManager)", [manifest.committee]: "TC emergency admin" };
   for (const v of manifest.vaults) Object.assign(names, { [v.address]: `${v.symbol} vault`, [v.mainDebt]: `${v.symbol} Main ledger`, [v.yieldAccounting]: `${v.symbol} yield accounting` });
+  if (process.env.JUICER_UPGRADE_IMPL) names[process.env.JUICER_UPGRADE_IMPL] = "CollateralVault implementation";
   for (const [address, name] of Object.entries(names)) if (address) decoder.addressNames[address.toLowerCase()] = name;
   // an evm address's substrate account: "ETH\0" + the address + 8 zero bytes
   const named = decoder.resolveSubstrate.bind(decoder);
@@ -50,7 +51,7 @@ async function main() {
     try { decoder.printTree(decoder.transformCall(call.toHuman())); } finally { console.log = print; }
   };
   show(`1. technical committee motion, ${w.motion.threshold} of ${w.motion.members}`, w.motion.call);
-  show("2. preimage to note: whitelist.dispatchWhitelistedCallWithPreimage(the launch call)", w.referendum.preimage.hex);
+  show(`2. preimage to note: whitelist.dispatchWhitelistedCallWithPreimage(the whitelisted call ${w.inner.hash})`, w.referendum.preimage.hex);
   show(`3. referenda.submit on ${w.referendum.track.name}`, w.referendum.submit);
   console.log(`\n===== 4. referenda.placeDecisionDeposit(<referendum index>): ${Number(BigInt(w.referendum.track.decisionDeposit) / 10n ** 12n).toLocaleString("en-US")} HDX =====`);
   await api.disconnect();

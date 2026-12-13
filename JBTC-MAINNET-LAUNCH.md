@@ -1,6 +1,6 @@
 # jBTC mainnet launch
 
-> Status 2 December 2026: deployed on mainnet and verified on neckwork; the launch call waits for the TC whitelist and its WhitelistedCaller referendum.
+> Status 13 December 2026: the jBTC contracts are deployed on mainnet and verified on neckwork. The launch now ships as one proposal with this PR's vault upgrade and a cover for the jETH loop's harvest gap; see [One proposal](#one-proposal). The new `CollateralVault` implementation is not deployed yet, so every hash in that section is from the fork rehearsal and changes with the real implementation address. The launch-only call below (`0x527b…e0c9`) is whitelisted on mainnet but superseded: the TC motion for the combined call removes it.
 
 jBTC ("Juicer BTC") is a second Juicer vault, on tBTC (asset 1000765), next to jETH. It shares jETH's loop, harvester, fee controller, execution controller, discount and synthetic, with the same parameters: 65/75/83 band under tBTC's 80 % max LTV, 69 % protocol fee, 7-day withdrawal delay, headroom exits. Deposits are capped at 2.22 tBTC.
 
@@ -17,6 +17,27 @@ Deployer `0x71FeB8b2849101a6E62e3369eaAfDc6154CD0Bc0`, nonces 898 and 899: two c
 - The deploy's checks: the deployer holds no role, the proxy has no admin, the implementations refuse `initialize`, and the runtimes equal the reviewed build (`7ad5ba2`, the jETH launch commit).
 - neckwork: all three `exact_match`, the proxy and the ledger also on creation code (`verify-contracts.mjs`).
 - [`juicer-vault/launch/jbtc/manifest.json`](juicer-vault/launch/jbtc/manifest.json) is mainnet's launch manifest after this run: `juicer.ts` builds the launch call from it.
+
+## One proposal
+
+One WhitelistedCaller referendum carries three things, in this order:
+
+1. **Upgrades:** `upgradeTo(impl)` on the jETH and jBTC proxies, each as `dispatchAsAaveManager(evm.call(gov → proxy))`, so jBTC launches on the new code. Never `upgradeToAndCall`: under OpenZeppelin 4.9.6 an empty-data call still delegatecalls, the vault has no fallback, and the dispatcher reports the revert only as an `evm.ExecutedFailed` event while the referendum looks enacted.
+2. **jETH loop cover:** the Treasury sends governance HOLLAR, and governance repays that much of the loop's HOLLAR debt on its behalf (`pool.repay(HOLLAR, amount, 2, SubLoop)`). Loop equity reaches the harvest gate (principal + pending unwinds + execution-cost reserve + threshold) so the keeper harvests right after enactment.
+   - Principal and basis don't move, and no HOLLAR lands in the loop for the keeper to redeploy.
+   - The planner computes the amount when it builds the proposal: the gap plus 5 bps of loop collateral, rounded up to whole HOLLAR (`JUICER_COVER_DRIFT_BPS`). On 12 Dec that was 626 + 136 = 763 HOLLAR.
+   - Carry keeps closing the gap until enactment, and the overshoot is harvested like any yield, with the protocol's 69 % fee.
+3. **jBTC launch:** the 43 calls below, re-planned on current state. They are byte-identical to the launch planned alone.
+
+48 calls over three blocks: 24 at enactment (the two upgrades, the cover's transfer, approve and repay, then 19 launch calls), 22 one block later, and the bootstrap deposit and allowance reset one block after that. Each batch is packed within 40 % of the scheduler's proof-size maximum; enactment uses 18.6 % ref and 38.2 % proof.
+
+The TC motion whitelists the combined call and removes the superseded launch-only one in a single batch: `technicalCommittee.propose(4, utility.batchAll([whitelist.whitelistCall(<combined>), whitelist.removeWhitelistedCall(0x527b…e0c9)]), 71)`. A dry run on mainnet state passes with 4 of 7 and fails with `BadOrigin` at 3 of 7.
+
+Rehearsed on a mainnet fork at #18,070,989 (12 Dec) with a fork-deployed implementation:
+- **enactment:** clean across all 308 blocks, with no `ExecutedFailed`, dispatcher or scheduler errors. Both proxies upgraded, the stale whitelist entry removed, and jETH's storage, requests and roles unchanged;
+- **harvest:** the gate opened at enactment (equity 155 HOLLAR over), and the keeper's quoted harvest path ran;
+- **jBTC:** readiness 162/162 and the smoke test passed;
+- **deposits** into both vaults with tokens bought through the pools: 0.49 GIGAETH via pool 4200, and 0.005 tBTC via the omnipool.
 
 ## The launch call
 
@@ -35,6 +56,8 @@ Every call, decoded: [`juicer-vault/launch/jbtc/decoded.txt`](juicer-vault/launc
 
 ## Submitting
 
+For the combined proposal: deploy the implementation, regenerate with `scripts/juicer/combined-proposal.sh <impl> <dir>`, then follow the same three steps with the motion above. The launch-only steps below are kept as the record of what the TC whitelisted on 2 Dec.
+
 1. A TC member proposes `technicalCommittee.propose(4, whitelist.whitelistCall(0x527b…e0c9), 34)`, call `0x1902102700527bc62ebfa11330a412b1577e3be0925dcaa7b55d9b8ebe0726f9a80833e0c988`. Four of seven aye, then close it. Motion hash `0xc426db253145732cd1e8fd8479670eb75bc3d8802ebdfae862d882c58963e62a`.
 2. Anyone notes the preimage `whitelist.dispatchWhitelistedCallWithPreimage(<launch call>)`: 7,469 bytes, hash `0x54e6aad2913420de5d90bbf83ba07993596085950a409b5ae7fbd8464528add8` (`referendum.preimage.hex` in `whitelist.json`).
 3. Submit it on the whitelisted_caller track, `0x250026000254e6aad2913420de5d90bbf83ba07993596085950a409b5ae7fbd8464528add82d1d00000101000000`, and place the 50,000 HDX decision deposit. The track's periods: prepare 300 blocks, decision up to 129,600, confirm 7,200, enactment 300.
@@ -52,12 +75,30 @@ Every call, decoded: [`juicer-vault/launch/jbtc/decoded.txt`](juicer-vault/launc
 
 - [ ] `verify-readiness.ts` with `JUICER_PROPOSE_VAULTS=TBTC` (env from `launch-manifest.mjs <manifest> <plan>`).
 - [ ] Add jBTC to both mainnet keepers' `VAULT_ADDRESSES` and rounding reserves. Until then its deposits are not deployed and its deficit is not watched.
-- [ ] UI: the jBTC vault in `JUICER_VAULTS` with share asset 5552.
+- [ ] UI: the jBTC vault in `JUICER_VAULTS` with share asset 5552; deposit room from `tvlCap − stayingAssets()` for both vaults.
+- [ ] Check the first jETH harvests land, one 50 PRIME lane trade per keeper turn.
+
+## Stopping loop unwinds (TC)
+
+The committee holds `GUARDIAN_ROLE` on the SubLoop, so a TC majority can stop PRIME loop unwinds through `dispatcher.dispatchAsEmergencyAdmin(evm.call(SubLoop.<fn>()))`. Pick the switch by what has to keep running:
+
+| | `pause()` | `pauseEmergency()` |
+| --- | --- | --- |
+| routine unwinds (exits, vault de-levers) | stopped | stopped |
+| the loop's safety de-lever below its target HF | stopped too | still runs |
+| new exits or de-levers that need an unwind | start, then wait | revert until lifted |
+| entries, harvests, loop deposits | blocked | blocked |
+| lifted by | the TC (`unpause`, GUARDIAN) | governance only (`unpauseEmergency`, ADMIN) |
+
+`pauseEmergency()` is the safe default for a PRIME market problem, because the loop can still protect itself. Use `pause()` only for short stops the TC will lift itself, and watch the loop's HF while it is on.
 
 ## Reproducing
 
 ```sh
-# the launch call from mainnet's manifest
+# the one proposal (upgrades, cover, launch) from the implementation address
+JUICER_ARTIFACT_DIR=<out-production> JUICER_ADAPTER_ARTIFACT=<HydraAugustus.json> \
+  scripts/juicer/combined-proposal.sh <impl> <out dir>
+# the launch call alone, from mainnet's manifest
 JUICER_MANIFEST=juicer-vault/launch/jbtc/manifest.json JUICER_PROPOSE_VAULTS=TBTC JUICER_PLAN_OUT=plan.json \
   RPC=https://hdx.tarn.hydration.cloud MARKET_NAME=Hydration HARDHAT_NETWORK=hydration npx hardhat juicer
 # the whitelist submission, and its decode

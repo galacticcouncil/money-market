@@ -107,11 +107,18 @@ async function enact(file,whitelisted){
  if(whitelisted){
   // the motion's close, as the collective dispatches it: a bare TC majority whitelists the launch call
   const members=(await api.query.technicalCommittee.members()).length,yes=Math.ceil(members/2);
-  const {t,events}=await scheduled(api.tx.whitelist.whitelistCall(call.hash),{technicalCommittee:{members:[yes,members]}});
+  // JUICER_WHITELIST: whitelist-proposal.mjs's motion as submitted, with the stale hashes it removes
+  const w=process.env.JUICER_WHITELIST?JSON.parse(readFileSync(process.env.JUICER_WHITELIST,'utf8')):null;
+  if(w)assert.equal(w.inner.hash,call.hash.toHex(),'JUICER_WHITELIST whitelists another call');
+  const proposal=w?api.createType('Call',w.motion.proposal):api.tx.whitelist.whitelistCall(call.hash).method,remove=w?.motion.remove??[];
+  for(const h of remove)assert.ok((await api.query.whitelist.whitelistedCall(h)).isSome,`${h} is not whitelisted before the motion`);
+  const {t,events}=await scheduled({method:proposal},{technicalCommittee:{members:[yes,members]}});
   const bad=events.filter(failed);
-  assert.equal(bad.length,0,`whitelist.whitelistCall: ${bad.map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`).join('; ')}`);
+  assert.equal(bad.length,0,`the whitelist motion: ${bad.map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`).join('; ')}`);
   assert.ok((await api.query.whitelist.whitelistedCall(call.hash)).isSome,'the launch call is not whitelisted');
-  r.whitelist={motion:`TC ${yes}/${members}`,block:t};
+  for(const h of remove)assert.ok((await api.query.whitelist.whitelistedCall(h)).isNone,`${h} is still whitelisted`);
+  r.whitelist={motion:`TC ${yes}/${members}`,block:t,proposalHash:proposal.hash.toHex(),removed:remove,
+   events:events.filter(e=>e.section==='whitelist').map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`)};
   call=api.tx.whitelist.dispatchWhitelistedCallWithPreimage(call).method;
  }
  const hex=call.toHex(),hash=call.hash.toHex(),len=call.encodedLength;
@@ -164,7 +171,9 @@ async function enact(file,whitelisted){
  // every batch serviced in its own block, none postponed or left behind
  const left=[];
  for(let n=enactAt;n<=enactAt+batches-1;n++)if((await api.query.scheduler.agenda(n)).some(t=>t.isSome))left.push(n);
- r.unserviced=left;r.clean=r.blocks.every(b=>!b.failures.length)&&!left.length;save();
+ // the referendum's dispatch takes the whitelist entry with it
+ if(whitelisted)r.whitelist.consumed=(await api.query.whitelist.whitelistedCall(r.launchCall.hash)).isNone;
+ r.unserviced=left;r.clean=r.blocks.every(b=>!b.failures.length)&&!left.length&&(!whitelisted||r.whitelist.consumed);save();
  console.log('ENACTED',r.clean?'clean':'WITH FAILURES',JSON.stringify(r.blocks.map(b=>[b.block,b.failures])));
 }
 // what a keeper does first after enactment: rebalance each vault, so governance's bootstrap borrows into the

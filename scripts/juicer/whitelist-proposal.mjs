@@ -17,8 +17,24 @@ try{
  assert.equal(inner.hash.toHex(),plan.proposal.hash,'the plan hex and hash disagree');
  // TechCommitteeMajority: ayes * 2 >= members
  const members=(await api.query.technicalCommittee.members()).length,threshold=Math.ceil(members/2);
- const whitelist=api.tx.whitelist.whitelistCall(inner.hash);
+ // JUICER_WHITELIST_REMOVE: stale whitelisted hashes the same motion drops, after whitelisting this one
+ const remove=(process.env.JUICER_WHITELIST_REMOVE||'').split(',').map(x=>x.trim()).filter(Boolean);
+ for(const h of remove)assert.ok((await api.query.whitelist.whitelistedCall(h)).isSome,`${h} is not whitelisted`);
+ const whitelist=remove.length?api.tx.utility.batchAll([api.tx.whitelist.whitelistCall(inner.hash),...remove.map(h=>api.tx.whitelist.removeWhitelistedCall(h))])
+  :api.tx.whitelist.whitelistCall(inner.hash);
  const motion=api.tx.technicalCommittee.propose(threshold,whitelist,whitelist.method.encodedLength);
+ // the motion's call as the collective dispatches it: a majority does it all, one aye fewer is refused
+ const dry=async yes=>{
+  const r=await api.call.dryRunApi.dryRunCall({TechnicalCommittee:{Members:[yes,members]}},whitelist,4);
+  assert.ok(r.isOk,`dry run: ${JSON.stringify(r.toHuman())}`);
+  const x=r.asOk.executionResult;
+  return {ok:x.isOk,error:x.isErr?(x.asErr.error.isModule?(({section,name})=>`${section}.${name}`)(api.registry.findMetaError(x.asErr.error.asModule)):x.asErr.error.toString()):null,
+   events:r.asOk.emittedEvents.map(e=>`${e.section}.${e.method}`).filter(e=>e.startsWith('whitelist.'))};
+ };
+ const majority=await dry(threshold),minority=await dry(threshold-1);
+ assert.ok(majority.ok,`the TC majority motion fails: ${majority.error}`);
+ assert.deepEqual(majority.events,['whitelist.CallWhitelisted',...remove.map(()=>'whitelist.WhitelistedCallRemoved')]);
+ assert.ok(!minority.ok&&/BadOrigin/.test(minority.error),`a minority is not refused: ${JSON.stringify(minority)}`);
  const outer=api.tx.whitelist.dispatchWhitelistedCallWithPreimage(inner).method;
  const outerHex=outer.toHex(),outerHash=blake2AsHex(outerHex),outerLen=(outerHex.length-2)/2;
  // track names are padded byte arrays
@@ -31,7 +47,9 @@ try{
  const max=api.consts.scheduler.maximumWeight,pct=(a,b)=>`${(Number(a.toBigInt())/Number(b.toBigInt())*100).toFixed(2)}%`;
  const out={
   inner:{hash:inner.hash.toHex(),len:inner.encodedLength},
-  motion:{threshold,members,proposal:whitelist.method.toHex(),proposalHash:whitelist.method.hash.toHex(),lengthBound:whitelist.method.encodedLength,call:motion.method.toHex()},
+  motion:{threshold,members,remove,proposal:whitelist.method.toHex(),proposalHash:whitelist.method.hash.toHex(),lengthBound:whitelist.method.encodedLength,call:motion.method.toHex(),
+   weight:(({refTime,proofSize})=>({ref:refTime.toString(),proof:proofSize.toString()}))((await whitelist.paymentInfo((await api.call.evmAccountsApi.accountId(plan.governance)).toString())).weight),
+   dryRun:{majority,minority}},
   referendum:{track:{id:trackId.toNumber(),name:trackName(track),decisionDeposit:track.decisionDeposit.toString(),preparePeriod:track.preparePeriod.toNumber(),
    decisionPeriod:track.decisionPeriod.toNumber(),confirmPeriod:track.confirmPeriod.toNumber(),minEnactmentPeriod:track.minEnactmentPeriod.toNumber()},
    origin:{Origins:'WhitelistedCaller'},preimage:{hash:outerHash,len:outerLen,hex:outerHex},notePreimage:{len:note.method.encodedLength},submit:submit.method.toHex()},
@@ -39,7 +57,8 @@ try{
  };
  assert.ok(weight.refTime.toBigInt()<max.refTime.toBigInt()&&weight.proofSize.toBigInt()<max.proofSize.toBigInt(),'the whitelisted call does not fit the scheduler');
  console.log(`===== the launch call: ${out.inner.hash}, ${out.inner.len} bytes =====`);
- console.log(`1. a TC member proposes, ${threshold} of ${members} ayes, then closes: technicalCommittee.propose(${threshold}, whitelist.whitelistCall(${out.inner.hash}), ${out.motion.lengthBound})`);
+ console.log(`1. a TC member proposes, ${threshold} of ${members} ayes, then closes: technicalCommittee.propose(${threshold}, ${remove.length?`utility.batchAll([whitelist.whitelistCall(${out.inner.hash}), ${remove.map(h=>`whitelist.removeWhitelistedCall(${h})`).join(', ')}])`:`whitelist.whitelistCall(${out.inner.hash})`}, ${out.motion.lengthBound})`);
+ console.log(`   dry run as the collective: ${threshold}/${members} ${majority.events.join(', ')}; ${threshold-1}/${members} refused, ${minority.error}`);
  console.log(`   call ${out.motion.call}`);
  console.log(`   motion hash ${out.motion.proposalHash}`);
  console.log(`2. preimage.notePreimage of the referendum's call, whitelist.dispatchWhitelistedCallWithPreimage(<the launch call>): ${outerLen} bytes, hash ${outerHash}`);
