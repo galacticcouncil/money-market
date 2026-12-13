@@ -1,6 +1,7 @@
 // The launch, end to end on a local chopsticks fork of mainnet. Test fixtures (storage writes, public dev
 // keys) are confined here and to local endpoints; the deploy and the proposal run unchanged.
-//   prepare               whitelist and fund the dev deployer, keeper and user; instant blocks for the deploy
+//   prepare               whitelist and fund the dev deployer, keeper and user; instant blocks for the deploy. a
+//                         stableswap share is never storage-funded: the user buys it through its pool
 //   enact <hex file>      note, submit, pass and enact the ONE Root referendum, then every scheduled batch;
 //                         --whitelist: a TC majority whitelists the call, a WhitelistedCaller referendum dispatches it
 //   rebalance <manifest>  the first keeper rebalance: governance's bootstrap into the loop, before readiness
@@ -13,11 +14,12 @@ import {createRequire} from 'node:module';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 const require=createRequire(import.meta.url);
 const {ApiPromise,WsProvider,Keyring}=require('@polkadot/api');
-const {blake2AsHex,cryptoWaitReady}=require('@polkadot/util-crypto');
-const {compactToU8a,hexToU8a,u8aToHex,u8aConcat}=require('@polkadot/util');
+const {blake2AsHex,blake2AsU8a,cryptoWaitReady}=require('@polkadot/util-crypto');
+const {bnToU8a,compactToU8a,hexToU8a,stringToU8a,u8aToHex,u8aConcat}=require('@polkadot/util');
 const v=require('viem');
 const {mnemonicToAccount}=require('viem/accounts');
-const {launchVaults}=await import('./launch-manifest.mjs');
+const {launchVaults,DISPATCH,token}=await import('./launch-manifest.mjs');
+const {buyMax}=await import('./lark-collateral.mjs');
 const [cmd,arg]=process.argv.slice(2);
 const WS=process.env.WS||'ws://127.0.0.1:18098',RPC=WS.replace(/^ws/,'http');
 assert.match(new URL(WS).hostname,/^(127\.0\.0\.1|localhost)$/,'the rehearsal writes storage: local forks only');
@@ -26,7 +28,7 @@ const report=existsSync(REPORT)?JSON.parse(readFileSync(REPORT,'utf8')):{};
 const save=()=>writeFileSync(REPORT,JSON.stringify(report,(_,x)=>typeof x==='bigint'?x.toString():x,2)+'\n');
 const dev=i=>mnemonicToAccount('test test test test test test test test test test test junk',{addressIndex:i});
 const deployer=dev(Number(process.env.JUICER_DEPLOYER_INDEX??21)),keeper=dev(22),user=dev(23);
-const WETH=20,GOV='0xAa7e0000000000000000000000000000000Aa7e0';
+const WETH=20,GOV='0xAa7e0000000000000000000000000000000Aa7e0',ORACLE='0xAD33C0F0C42C5A0EAA65b5895D2BdB20cb6E8760';
 // the smoke's deposit by collateral, about $1,000: 0.5 GIGAETH, 0.01 tBTC
 const SMOKE={4200:{amount:5n*10n**17n,symbol:'GIGAETH'},1000765:{amount:10n**16n,symbol:'tBTC'}};
 const provider=new WsProvider(WS,2500,{},600000);
@@ -39,6 +41,7 @@ const pub=v.createPublicClient({chain,transport:v.http(RPC,{timeout:180000}),pol
 async function fund(address,balances,native){
  const who=native??await account(address),items=[];
  for(const [id,amount]of balances){
+  assert.ok(id===0||(await api.query.stableswap.pools(id)).isNone,`${id} is a stableswap share: buy it through its pool`);
   if(id===0)items.push([api.query.system.account.key(who),api.registry.createType('AccountInfo',{nonce:(await api.query.system.account(who)).nonce,providers:1,sufficients:1,data:{free:amount.toString(),reserved:0,frozen:0,flags:0}}).toHex()]);
   else items.push([api.query.tokens.accounts.key(who,id),api.registry.createType('OrmlTokensAccountData',{free:amount.toString(),reserved:0,frozen:0}).toHex()]);
  }
@@ -47,11 +50,12 @@ async function fund(address,balances,native){
 }
 
 // a dev key's EVM call with explicit gas: frontier's estimate can false-revert on precompile-heavy calls
-async function transact(who,address,a,functionName,args=[],gas=6_000_000n){
+const transact=(who,address,a,functionName,args=[],gas=6_000_000n)=>evmSend(who,address,v.encodeFunctionData({abi:a,functionName,args}),gas);
+async function evmSend(who,to,data,gas){
  const wallet=v.createWalletClient({account:who,chain,transport:v.http(RPC,{timeout:180000})}),gasPrice=await pub.getGasPrice()*2n;
  let hash;
  for(let attempt=0;;attempt++){
-  try{hash=await wallet.writeContract({address,abi:a,functionName,args,gas,gasPrice:gasPrice+BigInt(attempt),type:'legacy'});break;}
+  try{hash=await wallet.sendTransaction({to,data,gas,gasPrice:gasPrice+BigInt(attempt),type:'legacy'});break;}
   catch(e){if(attempt>=3||!String(e).includes('Expected input with 32 bytes'))throw e;}
  }
  return {hash,r:await pub.waitForTransactionReceipt({hash,timeout:240000})};
@@ -86,6 +90,42 @@ async function rootCall(call,label){
  const bad=events.filter(failed);
  assert.equal(bad.length,0,`${label}: ${bad.map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`).join('; ')}`);
  return t;
+}
+// a share comes out of its own pool: the treasury (storage only when it is short) pays a base token whose stored
+// route ends in that pool, and the user sells it in through the dispatch precompile
+async function poolShare(who,id,amount){
+ const free=async(asset,a)=>(await api.call.currenciesApi.account(asset,a)).free.toBigInt();
+ const meta=async asset=>(await api.query.assetRegistry.assets(asset)).unwrap();
+ const price=asset=>pub.readContract({address:ORACLE,abi:v.parseAbi(['function getAssetPrice(address) view returns (uint256)']),functionName:'getAssetPrice',args:[token(asset)]}).catch(()=>null);
+ const treasury=api.registry.createType('AccountId',u8aConcat(stringToU8a('modl'),api.consts.treasury.palletId.toU8a(),new Uint8Array(20))).toString();
+ const pool=u8aToHex(blake2AsU8a(u8aConcat(stringToU8a('sts'),bnToU8a(id,{bitLength:32,isLe:true})),256));
+ const assets=(await api.query.stableswap.pools(id)).unwrap().assets.map(x=>x.toNumber()),acct=await account(who.address);
+ const priceOut=await price(id),decimalsOut=Number((await meta(id)).decimals.toString()),routes=[];
+ assert.ok(priceOut,`no oracle price for ${id}`);
+ for(const [k,r]of await api.query.router.routes.entries()){
+  const base=k.args[0].assetIn.toNumber(),route=r.unwrap(),last=route[route.length-1];
+  if(k.args[0].assetOut.toNumber()!==id||!last.pool.isStableswap||last.pool.asStableswap.toNumber()!==id)continue;
+  const m=await meta(base),priceIn=await price(base);
+  if(m.assetType.toString()!=='Token'||!priceIn)continue;
+  routes.push({base,route,need:buyMax(amount,{priceIn,priceOut,decimalsIn:Number(m.decimals.toString()),decimalsOut},300n),held:await free(base,treasury)});
+ }
+ const c=routes.find(x=>x.held>=x.need)??routes[0];
+ assert.ok(c,`no stored route into ${id} through its own pool`);
+ if(c.held>=c.need)await rootCall(api.tx.dispatcher.dispatchAsTreasury(api.tx.currencies.transfer(acct,c.base,c.need.toString())),`treasury pays ${c.need} of ${c.base}`);
+ else await fund(null,[[c.base,c.need]],acct);
+ const state=async()=>({issuance:(await api.query.tokens.totalIssuance(id)).toBigInt(),reserves:await Promise.all(assets.map(a=>free(a,pool))),base:await free(c.base,acct),share:await free(id,acct)});
+ const before=await state();
+ const {hash,r}=await evmSend(who,DISPATCH,api.tx.router.sell(c.base,id,c.need.toString(),amount.toString(),c.route).method.toHex(),3_000_000n);
+ assert.equal(r.status,'success',`router.sell ${c.base} → ${id} reverted`);
+ const after=await state(),minted=after.issuance-before.issuance,received=after.share-before.share,i=assets.indexOf(c.route[c.route.length-1].assetIn.toNumber());
+ assert.ok(received>=amount,`bought ${received} of ${id}, short of ${amount}`);
+ assert.equal(minted,received,'the share issuance moved by other than the user\'s buy');
+ assert.ok(after.reserves[i]>before.reserves[i]&&after.reserves.every((x,j)=>x>=before.reserves[j]),'the pool\'s reserves did not back the new shares');
+ const row={asset:id,pool,assets,base:c.base,route:c.route.toJSON(),funded:c.held>=c.need?'treasury':'storage',spent:before.base-after.base,received,tx:hash,block:Number(r.blockNumber),
+  issuance:{before:before.issuance,after:after.issuance},reserves:{before:before.reserves,after:after.reserves}};
+ console.log('SHARE',id,'from',row.funded,c.base,'spent',row.spent.toString(),'received',received.toString(),'issuance +',minted.toString(),
+  'reserves +',after.reserves.map((x,j)=>`${assets[j]}:${x-before.reserves[j]}`).join(' '));
+ return row;
 }
 async function signed(signer,tx,label){
  await tx.signAsync(signer,{nonce:-1});
@@ -271,6 +311,8 @@ async function smoke(file){
  await send('dev_setBlockBuildMode',['Manual']);
  await cryptoWaitReady();
  const alice=new Keyring({type:'sr25519',ss58Format:63}).addFromUri('//Alice');
+ // a live vault's smoke runs without enact, which is what funds alice
+ if((await api.query.system.account(alice.address)).data.free.toBigInt()===0n)await fund(null,[[0,1000n*10n**12n]],alice.address);
  const cleanup=await signed(alice,api.tx.intent.cleanupIntent(ids[0]),'intent.cleanupIntent after the deadline');
  await newBlocks(3);
  await send('dev_setBlockBuildMode',['Instant']);
@@ -358,11 +400,17 @@ try{
  assert.equal(Number(await send('eth_chainId',[])),222222);
  if(cmd==='prepare'){
   await send('dev_setBlockBuildMode',['Instant']);
+  // a fresh fork drops the first block's heavy signed tx (ExhaustsResources): one empty block first
+  await newBlocks();
   // mainnet's deployer is whitelisted by its own earlier decision; the dev key gets the same entry here
   await send('dev_setStorage',[[[api.query.evmAccounts.contractDeployer.key(deployer.address),'0x']]]);
   await fund(deployer.address,[[0,1000n*10n**12n],[WETH,10n**18n]]);
   await fund(keeper.address,[[0,1000n*10n**12n],[WETH,10n**18n]]);
-  await fund(user.address,[[0,1000n*10n**12n],[WETH,10n**18n],...launchVaults(process.env.JUICER_LAUNCH_VAULTS).map(p=>[p.assetId,SMOKE[p.assetId].amount*5n])]);
+  const vaults=[];
+  for(const p of launchVaults(process.env.JUICER_LAUNCH_VAULTS))vaults.push({...p,share:(await api.query.stableswap.pools(p.assetId)).isSome});
+  await fund(user.address,[[0,1000n*10n**12n],[WETH,10n**18n],...vaults.filter(p=>!p.share).map(p=>[p.assetId,SMOKE[p.assetId].amount*5n])]);
+  report.shares=[];
+  for(const p of vaults.filter(p=>p.share)){report.shares.push(await poolShare(user,p.assetId,SMOKE[p.assetId].amount));save();}
   report.fork={block:await head(),hash:(await api.rpc.chain.getBlockHash()).toHex(),runtime:(await api.rpc.state.getRuntimeVersion()).specVersion.toNumber()};
   report.fixtures={deployer:deployer.address,keeper:keeper.address,user:user.address,note:'storage-funded public dev keys; deployer whitelisted as on mainnet'};save();
   console.log('PREPARED',JSON.stringify(report.fixtures),'fork',JSON.stringify(report.fork));
