@@ -130,6 +130,17 @@ PROFILES.lark0btc={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lar
  stack:{keeperRpcUrls:['https://node0.lark.hydration.cloud','https://0.lark.hydration.cloud'],manifestConfig:'juicer-lark0-20261126-manifest-v2',
   keeperEnv:{...PROFILES.lark0.stack.keeperEnv,ENTRY_MAX_COST_BPS:'40'},
   bots:{markets:{BOT_INTERVAL_MS:'5000',PEG_SELL_PROFIT_BPS:'35',PEG_BUY_PROFIT_BPS:'4'}}}};
+// lark 0 reset 14 dec from mainnet, which carries jETH live and jBTC deployed: the release proposal (the loop and vault
+// upgrades, the 78/75/90 band with an 88% exit cap, the jETH cover, the jBTC launch) through its real governance, with only
+// lark-only steps around it. both vaults, mainnet's keeper build and entry limit, the arb at 35/4 on treasury PRIME
+PROFILES.lark0rel={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lark0-20261214',launch:true,
+ // reset ~11:20 UTC 14 dec to mainnet finalized #18,134,021 (0x0456dc62…565f), runtime 465; contracts built from f8bfdd6
+ genesis:'0x781592e5a5fb24aa0662137f3675d78f6d214580c751f1ec02d0816ed0288269',commit:'f8bfdd6ef989aa308fd1a6652d98ffe5dc592726',
+ rpc:'https://node0.lark.hydration.cloud',ws:'wss://node0.lark.hydration.cloud',
+ names:PROFILES.lark0.names,collateral:{ETH:GIGAETH,TBTC:TOKENS.TBTC},
+ primePool:{...PROFILES.lark0.primePool,feePpm:null},
+ images:PROFILES.lark0btc.images,
+ stack:{keeperRpcUrls:PROFILES.lark0btc.stack.keeperRpcUrls,keeperEnv:PROFILES.lark0btc.stack.keeperEnv,bots:PROFILES.lark0btc.stack.bots}};
 // the least PRIME lane cap (bps) inside a profit-seeking arb's band: the pool rests up to its fee
 // plus the arb's profit off the oracle, the loop pays the fee again, and a bp each goes to its own
 // impact and an unmatched intent's solver haircut
