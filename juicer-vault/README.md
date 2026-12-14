@@ -93,6 +93,8 @@ but does not replace missing HOLLAR.
    also permit more borrowing. Each vault's band sits around a target under the
    reserve's live max LTV; the loop's admin sets it (`SubLoop.setRebalanceBand`),
    and by default it relevers 5% under the max LTV and delevers 3% over it.
+   The delever point may sit past the liquidation threshold: the synthetic
+   floor, not the band, keeps Main from liquidation.
    Falling collateral value triggers a PRIME-loop unwind whose net HOLLAR
    repays Main. Ordinary resizing does not sell deposited collateral.
 4. **Request withdrawal.** `requestRedeem` escrows shares for the configured
@@ -148,7 +150,7 @@ output rather than sweeping unrelated balances.
 | Protocol fee           | Governance sets a rate per vault, 5% at registration; the launch proposal sets 69%, so about 80% of treasury income arrives in collateral ([revenue mix](docs/protocol-fees.md#revenue-mix)). Yield ownership and its fee vest at checkpoint; collection waits for realization. |
 | Treasury recipient     | Owner-configurable; all unclaimed fees follow the new recipient. Anyone may trigger payment to that recipient.                                        |
 | Withdrawal delay       | Governance-configurable per vault: 12 hours at initialize, 7 days at launch; existing requests retain their eligibility time.                              |
-| Headroom exits         | Governance turns them on per vault with a gap under max LTV (`SubLoop.setExitHeadroom`); off in storage, on in the launch proposal. Exits that fit settle without selling the loop ([headroom exits](docs/yield-ownership.md#headroom-exits)). |
+| Headroom exits         | Governance turns them on per vault with a gap under the band's delever point (`SubLoop.setExitHeadroom`); off in storage, on in the launch proposal. Exits that fit settle without selling the loop ([headroom exits](docs/yield-ownership.md#headroom-exits)). |
 | Emergency freeze       | Guardian can freeze; governance reopens. Local vault freeze and source-wide emergency freeze are distinct from the source route kill switch.          |
 | Share transfers        | Stopped only by a vault's own pause, not by a source-wide freeze. A vault's `pause()` reverts while that freeze is set, so pause vaults first.        |
 | Deposit stops          | An on-chain live-backing check rejects deficits above the loop's `admissionMaxDeficitBps`: 50 bps at initialize, 250 from the launch proposal. Guardian `pauseDeposits` and the keepers' hysteretic `deficitStop` (`DEPOSIT_GUARDIAN_ROLE`, set above 250 bps and cleared below 200 bps by default) are additional stops. |

@@ -27,7 +27,7 @@ initialization, 250 from the launch proposal) plus the keepers' hysteretic
 rather than on every transfer, and funded earnings sit in holders' balances with
 no claims. Since #82 the loop's HOLLAR can also be discounted, at
 its own capped rate that starts at zero, and each vault's rebalance band is set on
-the loop. Exits that fit under a vault's max LTV settle without selling the loop
+the loop. Exits that fit under a vault's delever point settle without selling the loop
 ([headroom exits](yield-ownership.md#headroom-exits)). The lists below describe RC1;
 the activation gates still apply.
 

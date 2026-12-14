@@ -29,6 +29,11 @@ One WhitelistedCaller referendum carries three things, in this order:
    - Carry keeps closing the gap until enactment, and the overshoot is harvested like any yield, with the protocol's 69 % fee.
 3. **jBTC launch:** the 43 calls below, re-planned on current state. They are byte-identical to the launch planned alone.
 
+Two relaxed bounds, in the code but not yet in the proposal or the rehearsal:
+- **Exit cap:** a headroom exit fits while the holders who stay end at or under the band's delever point less the gap: 83 % at 65/75/83 and gap 0, was the 80 % max LTV. From the 75 % target that is an exit of up to ~9.6 % of the vault, was ~6.25 %; a larger one still unwinds its whole slice.
+- **Band:** `setRebalanceBand` no longer rejects a delever point at or past the collateral's liquidation threshold (85 % on GIGAETH and tBTC), so a wider band also widens the cap. The synthetic floor keeps Main's HF ≥ 1 at any price; the sanity bounds stay (delever point ≤ max LTV + 25 %).
+- **Deploys:** a new `CompoundLogic`, so a new `CollateralVault` implementation (the logic address is its constructor immutable) as the upgrade target; a new `SubLoop` implementation for the loop proxy `0x2df1…7a45`, on the deployed `SubLoopLogic`.
+
 48 calls over three blocks: 24 at enactment (the two upgrades, the cover's transfer, approve and repay, then 19 launch calls), 22 one block later, and the bootstrap deposit and allowance reset one block after that. Each batch is packed within 40 % of the scheduler's proof-size maximum; enactment uses 18.6 % ref and 38.2 % proof.
 
 The TC motion whitelists the combined call and removes the superseded launch-only one in a single batch: `technicalCommittee.propose(4, utility.batchAll([whitelist.whitelistCall(<combined>), whitelist.removeWhitelistedCall(0x527b…e0c9)]), 71)`. A dry run on mainnet state passes with 4 of 7 and fails with `BadOrigin` at 3 of 7.

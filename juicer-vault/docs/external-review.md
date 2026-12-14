@@ -82,7 +82,7 @@ The rest of #89 is launch tooling, keeper fixes, tests and formal re-pins.
 
 | Commit | Change |
 | --- | --- |
-| `9abc7c2` | `SubLoop.setRebalanceBand` rejects a band whose delever point (max LTV − target gap + delever gap) is at or above the collateral's liquidation threshold |
+| `9abc7c2` | `SubLoop.setRebalanceBand` rejects a band whose delever point (max LTV − target gap + delever gap) is at or above the collateral's liquidation threshold; since removed, see [bands](#main-flows) |
 | `4ed4f47` | `CompoundLogic.rebalance` reads the band in a try/catch and falls back to 0/500/300, so a new vault implementation works against a loop without bands |
 | `2e3f82e` | headroom exits: `SubLoop.setExitHeadroom`/`exitHeadroom`, the appended `_exitHeadroom` mapping in `SubLoopStorage`, and `CompoundLogic._fromHeadroom`, `_headroomOpen` and `_fee` with the `HeadroomExit` event |
 | `f82b818` | the `JuicerDiscount` constructor no longer reads or validates the synthetic's aToken, so the discount deploys before the reserve is listed |
@@ -184,7 +184,9 @@ initializers; `launch-deploy.mjs` checks both.
    PRIME, and `compound` swaps it to collateral, takes the protocol fee,
    services Main interest and mints the rest to the reward fund.
 5. **Bands** (`SubLoop.setRebalanceBand`): per vault, a target gap under the
-   live max LTV plus relever and delever gaps; 0/500/300 by default.
+   live max LTV plus relever and delever gaps; 0/500/300 by default. The
+   delever point stays within max LTV + 25% and may pass the liquidation
+   threshold: the synthetic floor keeps Main's HF ≥ 1 at any price.
 6. **Exit request** (`requestRedeem`): escrows shares, and reward units beyond
    the wallet. They keep earning until the unwind starts.
 7. **Exit start** (`startUnwinds`, anyone, FIFO, after the withdrawal delay):
@@ -217,7 +219,7 @@ initializers; `launch-deploy.mjs` checks both.
 startUnwinds(n): eligible requests, FIFO
 └─ _startUnwind: fold the funded slice, fix collateralOwed (rounded up)
    └─ CompoundLogic.startExit: the exiter's loop slice = active + reward + fee units
-      ├─ headroom open: on for the vault, LTV after the exit ≤ max LTV − gap,
+      ├─ headroom open: on for the vault, LTV after the exit ≤ delever point − gap,
       │  and the exiter's debt share exceeds its cash share
       │  ├─ slice value ≥ net debt → only the surplus unwinds; the debt stays
       │  │  └─ owner: all collateral at the next pokeSettle, the surplus in HOLLAR later
@@ -228,8 +230,11 @@ startUnwinds(n): eligible requests, FIFO
 ```
 
 - `_headroomOpen` compares the vault's whole Aave debt, earlier exits' included,
-  with (max LTV − gap) × the collateral left in Aave after this exit and after
-  the collateral still owed to earlier exits.
+  with (delever point − gap) × the collateral left in Aave after this exit and
+  after the collateral still owed to earlier exits. The delever point is the
+  band's (`_band`: max LTV − target gap + delever gap); past it a delever would
+  sell what the exit saved. An exit that lands at or under it leaves the next
+  `rebalance` quiet.
 - `_fromHeadroom` works at oracle marks: the slice `value` is
   `equityOf × slice / sharesOf`; the net debt `need` is the exiter's share of
   the active debt less its share of the active cash.
@@ -326,12 +331,12 @@ What an adversarial keeper, or anyone, can extract or block:
    away; the callback is accepted only from the loop's own account, for the
    current nonce, with `amountOut ≥ minOut`; a late callback changes nothing.
 10. **Headroom exits.** Taken only while the vault's LTV after the exit stays at
-    or under max LTV − gap and, for a shortfall, queued exit debt plus the
-    shortfall fits the reserve. The holders who stay are no worse off at oracle
+    or under the band's delever point − gap and, for a shortfall, queued exit
+    debt plus the shortfall fits the reserve. The holders who stay are no worse off at oracle
     marks (`test/KeeperOps.t.sol` asserts it).
 11. **Bands.** No price-driven resize between the relever and delever points;
-    borrowing never passes the band target; the delever point stays under the
-    liquidation threshold.
+    borrowing never passes the band target; the delever point stays within max
+    LTV + 25%, past the liquidation threshold if set so.
 12. **Authority.** No role outside governance, the committee's pause and rate
     roles, the keepers' quote and deficit-stop roles and the vaults' operating
     roles; implementations cannot be initialized; one-time bindings stay bound.
@@ -356,8 +361,10 @@ are `propext`, `Classical.choice` and `Quot.sound`.
   cash and lifecycle invariant (`validSolidityTrace_invariant`,
   `validSolidityReachable_invariant`, `ordinaryTrace_fixture_ready`).
 - **Configuration:** for every band SubLoop accepts, no resize inside the window,
-  no borrowing past the target and the floor intact; every successful deposit
-  passed the configured admission bound; discount rates stay within their caps.
+  no borrowing past the target and the floor intact; an exit the headroom gate
+  admits leaves the vault at or under the delever point
+  (`headroom_exit_no_delever`); every successful deposit passed the configured
+  admission bound; discount rates stay within their caps.
 
 ### How Lean and Solidity are tied
 
@@ -379,10 +386,11 @@ are `propext`, `Classical.choice` and `Quot.sound`.
 
 ### Gaps
 
-- **Headroom exits are outside the model.** The stateful fixtures plug in a
-  yield source without `exitHeadroom`, which reads as off, so every replayed
-  exit takes the queue path. The headroom branch has Solidity tests only
-  (`test/KeeperOps.t.sol`).
+- **Headroom exits are mostly outside the model.** Only the gate's cap and
+  comparison are modelled (`LoopConfig.exitCap`, `headroomFits`), with no vector
+  binding to Solidity. The stateful fixtures plug in a yield source without
+  `exitHeadroom`, which reads as off, so every replayed exit takes the queue
+  path. The headroom branch has Solidity tests only (`test/KeeperOps.t.sol`).
 - Contract bodies are not proved equivalent: five stateful bodies and one helper
   are AST-bound, the rest rests on differential comparisons.
 - The fixtures are single-vault at a 75% max LTV, with mocked pool, token and
@@ -414,7 +422,7 @@ are `propext`, `Classical.choice` and `Quot.sound`.
 | aETH and wstETH depeg | GIGAETH is about half aETH and half wstETH. A stETH discount reaches the mark late: the wstETH peg moves at most about 0.03% a day, and its sanity check prices through pool 4200 itself, so the mark overstates GIGAETH while sellers drain the pool's aETH | jETH holds and pays GIGAETH and cannot protect against its depeg; the bands and the synthetic floor act on the overstated mark |
 | Treasury buy bound | the referendum buys ~0.006 GIGAETH with HOLLAR, exact out, for at most 50% over the quote when the proposal was generated: at most about $7 overpaid. A buy that still fails leaves the transfer and the bootstrap failed as events | planned only while the treasury lacks the collateral; readiness flags an unbootstrapped vault; `JUICER_TREASURY_BUY_MAX_IN` pins the bound so a regenerated preimage matches |
 | Execution cost allocation | realized loop sale losses are charged to the unwinding vaults' earned allowance; the excess stays a source liability of the holders who stay. Source batches split costs pro rata by claim, so a yield-rich exit shares costs with a principal-only exit | documented policy ([Main servicing](main-debt-servicing.md#execution-costs)) |
-| Headroom exits shift risk | the holders who stay take the slice at oracle value: its later execution cost, the oracle-to-market gap and a higher LTV, up to max LTV − gap (0 at launch), until deposits or a delever restore the band. Governance can withdraw the reserve a started shortfall exit counts on | the LTV cap and the reserve check; outside the formal model |
+| Headroom exits shift risk | the holders who stay take the slice at oracle value: its later execution cost, the oracle-to-market gap and a higher LTV, up to the delever point − gap (gap 0 at launch: 83%, over max LTV), until deposits or a delever restore the band. Governance can withdraw the reserve a started shortfall exit counts on | the LTV cap and the reserve check; the cap's arithmetic is in the formal model, the exit accounting is not |
 | The cap counts only holders who stay | a request frees its room at once; until it is claimed the vault holds up to the cap plus the leaving collateral (15.0 GIGAETH of a 44.4 cap on 8 December) | requests are final: escrowed shares leave only by burning in `claim`, with no cancel, admin or pause path back |
 | Exits suspend price resizing | a started, unsettled exit (or an unpaid loop claim) stops price-driven relevers and delevers for its vault; waiting requests do not. Holding it off takes a chain of started exits that overlap without a gap, each requested a full withdrawal delay ahead. GIGAETH moves with ETH: in simulation the vault's LTV passed 85% at some point on 36 of 200 one-year paths at the cap | yield and borrowing room only; the synthetic floor keeps Main HF ≥ 1 |
 | A paused vault blocks every harvest | `Harvester.harvest` syncs every registered vault, and `sync` is `whenNotPaused`; removing a vault that still holds loop shares fails the share-sum check | liveness; one vault at launch |
@@ -452,7 +460,8 @@ In order of priority:
      as earned allowance; the fee is computed at oracle value and capped at the
      claim. Check the fee against a queue-path exit of the same slice.
    - Interplay with rebalance (`exiting`), deposits refilling headroom, the
-     delever point, oracle staleness and `pokeSettle` ordering.
+     delever point (now the cap, above max LTV and possibly the liquidation
+     threshold), oracle staleness and `pokeSettle` ordering.
 2. **CompoundLogic delegatecall and storage boundaries.** The helper has no
    storage, reads the vault through its own external getters and returns values
    the vault writes. Look for writes or approvals that outlive a call,
