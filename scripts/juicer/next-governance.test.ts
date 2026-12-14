@@ -33,7 +33,7 @@ class Chain extends providers.StaticJsonRpcProvider {
 }
 const v = (type: string, value: any) => () => [[type], [value]] as [string[], any[]];
 function nextChain({ granted = new Set<string>(), ttl = 0, drift = 0, async = false, threshold = "1000000000000000", reserve = "0", old = false,
-  gaps = {} as Record<string, number[]>, ltv = { [ETH]: 7500, [BTC]: 8000 } as Record<string, number>,
+  gaps = {} as Record<string, number[]>, ltv = { [ETH]: 8000, [BTC]: 8250 } as Record<string, number>,
   installed = true, enrolled = true, main = 0, loopRate = 0 as number | null, fee = 500 as number | null, admission = 50 as number | null,
   headroom = [false, 0] as [boolean, number] | null } = {}) {
   const has = (role: string, who: string) => granted.has(`${role}:${who}`);
@@ -152,36 +152,36 @@ test("mainnet and lark agree on the next-version parameters", async () => {
   assert.equal(NEXT_PARAMS.reserve.toString(), utils.parseUnits(NEXT.reserveHollar, 18).toString());
   assert.deepEqual([NEXT_PARAMS.band, NEXT_PARAMS.revenue, NEXT_PARAMS.primePoolFeePpm, NEXT_PARAMS.admissionMaxDeficitBps, NEXT_PARAMS.exitHeadroom],
     [NEXT.band, NEXT.revenue, NEXT.primePoolFeePpm, NEXT.admissionMaxDeficitBps, NEXT.exitHeadroom]);
-  for (const maxLtv of [7500, 8000, 8250]) assert.deepEqual(larkGaps(maxLtv, NEXT.band), bandGaps(maxLtv, NEXT.band));
-  for (const maxLtv of [7000, 12600]) assert.throws(() => larkGaps(maxLtv, NEXT.band), /within 50% under/);
+  for (const maxLtv of [7800, 8000, 8250]) assert.deepEqual(larkGaps(maxLtv, NEXT.band), bandGaps(maxLtv, NEXT.band));
+  for (const maxLtv of [7000, 12900]) assert.throws(() => larkGaps(maxLtv, NEXT.band), /within 50% under/);
 });
 
 test("the approved band becomes per-vault gaps against each collateral's live max LTV", async () => {
-  assert.deepEqual(bandGaps(7500, NEXT.band), { target: 0, relever: 1000, delever: 800 });
-  assert.deepEqual(bandGaps(8000, NEXT.band), { target: 500, relever: 1000, delever: 800 });
+  assert.deepEqual(bandGaps(8000, NEXT.band), { target: 200, relever: 300, delever: 1200 });
+  assert.deepEqual(bandGaps(8250, NEXT.band), { target: 450, relever: 300, delever: 1200 });
   assert.throws(() => bandGaps(7000, NEXT.band), /max LTV 7000/);
-  assert.throws(() => bandGaps(12600, NEXT.band), /within 50%/);
-  assert.deepEqual(parseBand(" 6500, 7500,8300"), NEXT.band);
+  assert.throws(() => bandGaps(12900, NEXT.band), /within 50%/);
+  assert.deepEqual(parseBand(" 7500, 7800,9000"), NEXT.band);
   const state = await read(nextChain());
-  assert.deepEqual(state.vaults.map(v => [v.maxLtv, v.gaps]), [[7500, { target: 0, relever: 500, delever: 300 }], [8000, { target: 0, relever: 500, delever: 300 }]]);
+  assert.deepEqual(state.vaults.map(v => [v.maxLtv, v.gaps]), [[8000, { target: 0, relever: 500, delever: 300 }], [8250, { target: 0, relever: 500, delever: 300 }]]);
   const calls = nextCalls(state, { band: NEXT.band });
   assert.deepEqual(calls.map(c => c.to), [LOOP, LOOP]);
   assert.deepEqual(calls.map(c => decode("setRebalanceBand(address,uint16,uint16,uint16)", c.data).map(String)),
-    [[V1, "0", "1000", "800"], [V2, "500", "1000", "800"]]);
+    [[V1, "200", "300", "1200"], [V2, "450", "300", "1200"]]);
   assert.ok(nextChecks(state, { band: NEXT.band }).every(c => !c.ok));
 });
 
 test("a set band needs no calls, and a moved max LTV shows up in readiness", async () => {
-  const gaps = { [V1]: [0, 1000, 800], [V2]: [500, 1000, 800] };
+  const gaps = { [V1]: [200, 300, 1200], [V2]: [450, 300, 1200] };
   const state = await read(nextChain({ gaps }));
   assert.deepEqual(nextCalls(state, { band: NEXT.band }), []);
   const checks = nextChecks(state, { band: NEXT.band });
   assert.equal(checks.length, 2);
   assert.ok(checks.every(c => c.ok), JSON.stringify(checks));
-  const moved = nextChecks(await read(nextChain({ gaps, ltv: { [ETH]: 7000, [BTC]: 8000 } })), { band: NEXT.band });
+  const moved = nextChecks(await read(nextChain({ gaps, ltv: { [ETH]: 7900, [BTC]: 8250 } })), { band: NEXT.band });
   assert.deepEqual(moved.map(c => c.ok), [false, true]);
-  assert.equal(moved[0].detail, "6000/7000/7800 under max 7000");
-  const lowered = await read(nextChain({ ltv: { [ETH]: 7000, [BTC]: 8000 } }));
+  assert.equal(moved[0].detail, "7400/7700/8900 under max 7900");
+  const lowered = await read(nextChain({ ltv: { [ETH]: 7000, [BTC]: 8250 } }));
   assert.throws(() => nextCalls(lowered, { band: NEXT.band }), /max LTV 7000/);
 });
 
@@ -253,9 +253,9 @@ test("headroom exits switch on per vault, once, and readiness reads them back", 
   const state = await read(nextChain());
   const calls = nextCalls(state, { exitHeadroom });
   assert.deepEqual(calls.map(c => [c.to, c.label.split("(")[0]]), [[LOOP, "subLoop.setExitHeadroom"], [LOOP, "subLoop.setExitHeadroom"]]);
-  assert.deepEqual(decode("setExitHeadroom(address,bool,uint16)", calls[1].data).map(String), [V2, "true", "0"]);
+  assert.deepEqual(decode("setExitHeadroom(address,bool,uint16)", calls[1].data).map(String), [V2, "true", "200"]);
   assert.deepEqual(nextChecks(state, { exitHeadroom }).map(c => [c.ok, c.detail]), [[false, "off"], [false, "off"]]);
-  const on = await read(nextChain({ headroom: [true, 0] }));
+  const on = await read(nextChain({ headroom: [true, 200] }));
   assert.deepEqual(nextCalls(on, { exitHeadroom }), []);
   assert.deepEqual(nextChecks(on, { exitHeadroom }).map(c => c.ok), [true, true]);
   assert.equal(nextCalls(on, { exitHeadroom: { enabled: true, gapBps: 500 } }).length, 2, "a new gap is a change");

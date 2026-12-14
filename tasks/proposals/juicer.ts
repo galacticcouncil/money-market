@@ -322,46 +322,100 @@ task(
       hydrationTx.dispatcher.dispatchAsTreasury(hydrationTx.router.buy(buyFrom, id, amountOut.toString(), maxIn.toString(), route)));
   }
 
-  // ═════ upgrade: JUICER_UPGRADE_IMPL behind every JUICER_UPGRADE_VAULTS proxy first, so the launch runs on it ═════
-  // upgradeTo, never upgradeToAndCall(impl, 0x): OpenZeppelin 4.9 delegatecalls even empty data, the vault has no
-  // fallback, and the dispatcher reports that revert only as an event
+  // the band and exit headroom every vault runs: the vaults the launch opens get them in "next", the live ones in "bands"
+  const band = process.env.JUICER_REBALANCE_BAND ? parseBand(process.env.JUICER_REBALANCE_BAND) : NEXT.band;
+  const exitHeadroom = process.env.JUICER_EXIT_HEADROOM !== undefined ? parseExitHeadroom(process.env.JUICER_EXIT_HEADROOM) : NEXT.exitHeadroom;
+
+  // ═════ upgrade: JUICER_UPGRADE_SUBLOOP_IMPL behind the loop, then JUICER_UPGRADE_IMPL behind every JUICER_UPGRADE_VAULTS proxy, first ═════
+  // upgradeTo, never upgradeToAndCall(impl, 0x): OpenZeppelin 4.9 delegatecalls even empty data, neither the loop nor the
+  // vault has a fallback, and the dispatcher reports that revert only as an event
   step = "upgrade";
-  const upgradeImpl = process.env.JUICER_UPGRADE_IMPL ? utils.getAddress(process.env.JUICER_UPGRADE_IMPL) : undefined;
-  const upgrade = upgradeImpl ? { impl: upgradeImpl, vaults: [] as { address: string; previousImpl: string; planned: boolean }[] } : undefined;
+  const IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+  const uupsI = iface(["function upgradeTo(address)", "function upgradeToAndCall(address,bytes) payable", "function proxiableUUID() view returns (bytes32)",
+    "function compoundLogic() view returns (address)", "function logic() view returns (address)", "function UPGRADER_ROLE() view returns (bytes32)",
+    "function hasRole(bytes32,address) view returns (bool)"]);
+  const uups = (address: string) => new hre.ethers.Contract(address, uupsI, hre.ethers.provider);
+  const addressEnv = (name: string) => process.env[name] ? utils.getAddress(process.env[name]) : undefined;
+  // the reviewed build, outside its immutables (the implementation's own address and the logic it delegates to)
+  const reviewed = async (address: string, what: string, artifactEnv: string, required: boolean) => {
+    const code = (await hre.ethers.provider.getCode(address)).slice(2).toLowerCase();
+    if (!code) throw new Error(`${what} ${address} has no code`);
+    if (!process.env[artifactEnv]) {
+      if (required) throw new Error(`${what} is only the reviewed build: set ${artifactEnv}`);
+      return;
+    }
+    const a = JSON.parse(readFileSync(process.env[artifactEnv], "utf8"));
+    let live = code, want = a.deployedBytecode.object.replace(/^0x/, "").toLowerCase();
+    for (const refs of Object.values(a.deployedBytecode.immutableReferences ?? {}) as any[]) for (const { start, length } of refs) {
+      const mask = (s: string) => s.slice(0, start * 2) + "0".repeat(length * 2) + s.slice((start + length) * 2);
+      live = mask(live); want = mask(want);
+    }
+    if (live !== want) throw new Error(`${what} ${address} is not the build in ${artifactEnv}`);
+  };
+  const uupsImpl = async (address: string, what: string) => {
+    if ((await uups(address).proxiableUUID()) !== IMPL_SLOT) throw new Error(`${what} ${address} is not a UUPS implementation`);
+  };
+  // substrate storage: a fork's eth_getStorageAt answers zeros
+  const implOf = async (proxy: string) => utils.getAddress(utils.hexDataSlice((await api.query.evm.accountStorages(proxy, IMPL_SLOT)).toHex(), 12));
+  const upgradeTo = async (proxy: string, impl: string, label: string) => {
+    const c = uups(proxy);
+    if (!(await c.hasRole(await c.UPGRADER_ROLE(), admin))) throw new Error(`governance cannot upgrade ${proxy}`);
+    const data = uupsI.encodeFunctionData("upgradeTo", [impl]);
+    await hre.ethers.provider.call({ from: admin, to: proxy, data, gasLimit: 500_000 });
+    const andCall = await hre.ethers.provider.call({ from: admin, to: proxy, data: uupsI.encodeFunctionData("upgradeToAndCall", [impl, "0x"]), gasLimit: 500_000 })
+      .then(() => true, () => false);
+    if (andCall) throw new Error(`upgradeToAndCall(${impl}, 0x) unexpectedly succeeds on ${proxy}`);
+    evm(label, proxy, data);
+  };
+  const subLoopImpl = addressEnv("JUICER_UPGRADE_SUBLOOP_IMPL"), upgradeImpl = addressEnv("JUICER_UPGRADE_IMPL");
+  const upgrade: any = subLoopImpl || upgradeImpl ? { impl: upgradeImpl, vaults: [] as { address: string; previousImpl: string; planned: boolean }[] } : undefined;
+  if (subLoopImpl) {
+    // first, so the bands and the launch's loop calls land on it
+    await reviewed(subLoopImpl, "JUICER_UPGRADE_SUBLOOP_IMPL", "JUICER_UPGRADE_SUBLOOP_ARTIFACT", true);
+    await uupsImpl(subLoopImpl, "JUICER_UPGRADE_SUBLOOP_IMPL");
+    // the loop keeps its SubLoopLogic, which holds the storage layout and the delegated half
+    const logic = utils.getAddress(await uups(subLoop).logic());
+    if (!same(await uups(subLoopImpl).logic(), logic)) throw new Error(`${subLoopImpl} delegates to another SubLoopLogic than the loop's ${logic}`);
+    const previousImpl = await implOf(subLoop), planned = !same(previousImpl, subLoopImpl);
+    upgrade.subLoop = { address: utils.getAddress(subLoop), previousImpl, impl: subLoopImpl, logic, planned };
+    if (planned) await upgradeTo(subLoop, subLoopImpl, `subLoop ${subLoop}.upgradeTo(${subLoopImpl}), from ${previousImpl}`);
+  }
   if (upgradeImpl) {
-    const IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
-    const uupsI = iface(["function upgradeTo(address)", "function upgradeToAndCall(address,bytes) payable", "function proxiableUUID() view returns (bytes32)",
-      "function compoundLogic() view returns (address)", "function UPGRADER_ROLE() view returns (bytes32)", "function hasRole(bytes32,address) view returns (bool)"]);
-    const uups = (address: string) => new hre.ethers.Contract(address, uupsI, hre.ethers.provider);
-    const code = (await hre.ethers.provider.getCode(upgradeImpl)).slice(2).toLowerCase();
-    if (!code) throw new Error(`JUICER_UPGRADE_IMPL ${upgradeImpl} has no code`);
-    if ((await uups(upgradeImpl).proxiableUUID()) !== IMPL_SLOT) throw new Error(`${upgradeImpl} is not a UUPS implementation`);
-    if (process.env.JUICER_UPGRADE_ARTIFACT) {
-      // the reviewed build, outside its immutables (the implementation's own address and its CompoundLogic)
-      const a = JSON.parse(readFileSync(process.env.JUICER_UPGRADE_ARTIFACT, "utf8"));
-      let live = code, want = a.deployedBytecode.object.replace(/^0x/, "").toLowerCase();
-      for (const refs of Object.values(a.deployedBytecode.immutableReferences ?? {}) as any[]) for (const { start, length } of refs) {
-        const mask = (s: string) => s.slice(0, start * 2) + "0".repeat(length * 2) + s.slice((start + length) * 2);
-        live = mask(live); want = mask(want);
-      }
-      if (live !== want) throw new Error(`${upgradeImpl} is not the build in JUICER_UPGRADE_ARTIFACT`);
+    await reviewed(upgradeImpl, "JUICER_UPGRADE_IMPL", "JUICER_UPGRADE_ARTIFACT", false);
+    await uupsImpl(upgradeImpl, "JUICER_UPGRADE_IMPL");
+    // another CompoundLogic only when named, and then only the reviewed build
+    const compoundLogic = addressEnv("JUICER_UPGRADE_COMPOUND_LOGIC"), bound = utils.getAddress(await uups(upgradeImpl).compoundLogic());
+    if (compoundLogic) {
+      if (!same(bound, compoundLogic)) throw new Error(`${upgradeImpl} delegates to ${bound}, not JUICER_UPGRADE_COMPOUND_LOGIC ${compoundLogic}`);
+      await reviewed(compoundLogic, "JUICER_UPGRADE_COMPOUND_LOGIC", "JUICER_UPGRADE_COMPOUND_LOGIC_ARTIFACT", true);
+      upgrade.compoundLogic = compoundLogic;
     }
     for (const proxy of list(process.env.JUICER_UPGRADE_VAULTS || vaults.join(","))) {
-      // substrate storage: a fork's eth_getStorageAt answers zeros
-      const previousImpl = utils.getAddress(utils.hexDataSlice((await api.query.evm.accountStorages(proxy, IMPL_SLOT)).toHex(), 12));
+      const previousImpl = await implOf(proxy);
       const planned = !same(previousImpl, upgradeImpl);
-      upgrade!.vaults.push({ address: utils.getAddress(proxy), previousImpl, planned });
+      upgrade.vaults.push({ address: utils.getAddress(proxy), previousImpl, planned });
       if (!planned) continue;
-      const c = uups(proxy);
-      if (!(await c.hasRole(await c.UPGRADER_ROLE(), admin))) throw new Error(`governance cannot upgrade ${proxy}`);
-      if (!same(await uups(upgradeImpl).compoundLogic(), await c.compoundLogic())) throw new Error(`${upgradeImpl} delegates to another CompoundLogic than ${proxy}`);
-      const data = uupsI.encodeFunctionData("upgradeTo", [upgradeImpl]);
-      await hre.ethers.provider.call({ from: admin, to: proxy, data, gasLimit: 500_000 });
-      const andCall = await hre.ethers.provider.call({ from: admin, to: proxy, data: uupsI.encodeFunctionData("upgradeToAndCall", [upgradeImpl, "0x"]), gasLimit: 500_000 })
-        .then(() => true, () => false);
-      if (andCall) throw new Error(`upgradeToAndCall(${upgradeImpl}, 0x) unexpectedly succeeds on ${proxy}`);
-      evm(`vault ${proxy}.upgradeTo(${upgradeImpl}), from ${previousImpl}`, proxy, data);
+      if (!compoundLogic && !same(bound, await uups(proxy).compoundLogic())) {
+        throw new Error(`${upgradeImpl} delegates to another CompoundLogic than ${proxy}: name it in JUICER_UPGRADE_COMPOUND_LOGIC`);
+      }
+      await upgradeTo(proxy, upgradeImpl, `vault ${proxy}.upgradeTo(${upgradeImpl}), from ${previousImpl}`);
     }
+  }
+
+  // ═════ bands: the band and exit headroom on the live vaults, every JUICER_BAND_VAULTS (default JUICER_UPGRADE_VAULTS) the launch does not open ═════
+  // the loop's setters refuse a vault it has not registered; one still unregistered gets its band with its own launch
+  step = "bands";
+  const bandVaults: string[] = [];
+  for (const address of list(process.env.JUICER_BAND_VAULTS ?? process.env.JUICER_UPGRADE_VAULTS)) {
+    if (vaults.some((x) => same(x, address))) continue;
+    if (await loopC.hasRole(VAULT, address)) bandVaults.push(utils.getAddress(address));
+    else if (process.env.JUICER_BAND_VAULTS) throw new Error(`JUICER_BAND_VAULTS: the loop has not registered ${address}`);
+  }
+  if (bandVaults.length) {
+    const calls = nextCalls(await readNextState(hre.ethers.provider, { subLoop, vaults: bandVaults, keepers: [] }), { band, exitHeadroom });
+    // the live loop answers for itself only when this proposal does not replace it: a refused call would show only as an event
+    if (!upgrade?.subLoop?.planned) for (const c of calls) await hre.ethers.provider.call({ from: admin, to: c.to, data: c.data, gasLimit: 500_000 });
+    plan(calls);
   }
 
   // ═════ cover: JUICER_COVER=on repays loop HOLLAR debt on its behalf with treasury HOLLAR until its equity clears the harvest gate ═════
@@ -625,9 +679,9 @@ the discount reading the wrong token: regenerate (this check refuses) and redepl
     harvestThreshold: process.env.JUICER_HARVEST_THRESHOLD || NEXT.harvestThreshold,
     intentTtl: envNumber("JUICER_INTENT_TTL", NEXT.intentTtl),
     intentDriftBps: envNumber("JUICER_INTENT_DRIFT_BPS", NEXT.intentDriftBps),
-    band: process.env.JUICER_REBALANCE_BAND ? parseBand(process.env.JUICER_REBALANCE_BAND) : NEXT.band,
+    band,
     admissionMaxDeficitBps: envNumber("JUICER_ADMISSION_MAX_DEFICIT_BPS", NEXT.admissionMaxDeficitBps),
-    exitHeadroom: process.env.JUICER_EXIT_HEADROOM !== undefined ? parseExitHeadroom(process.env.JUICER_EXIT_HEADROOM) : NEXT.exitHeadroom,
+    exitHeadroom,
     revenue: {
       protocolFeeBps: envNumber("JUICER_PROTOCOL_FEE_BPS", NEXT.revenue.protocolFeeBps),
       mainDiscountBps: envNumber("JUICER_DISCOUNT_BPS", NEXT.revenue.mainDiscountBps),

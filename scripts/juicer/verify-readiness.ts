@@ -30,8 +30,8 @@
 // proposal passes as is; before it, override with the registration values (fee 500, rates 0):
 //           JUICER_PRIME_POOL_FEE_PPM (default 100), JUICER_PROTOCOL_FEE_BPS (default 6900),
 //           JUICER_DISCOUNT_BPS (Main, default 4000), JUICER_LOOP_DISCOUNT_BPS (default 9000),
-//           JUICER_ADMISSION_MAX_DEFICIT_BPS (default 250), JUICER_REBALANCE_BAND (default 6500,7500,8300),
-//           JUICER_EXIT_HEADROOM (off, on or on,<gap bps>; default on).
+//           JUICER_ADMISSION_MAX_DEFICIT_BPS (default 250), JUICER_REBALANCE_BAND (default 7500,7800,9000),
+//           JUICER_EXIT_HEADROOM (off, on or on,<gap bps>; default on,200).
 // Next version (each adds its checks only when set): JUICER_KEEPERS (comma list),
 //           JUICER_HARVEST_THRESHOLD (WAD), JUICER_INTENT_TTL (seconds),
 //           JUICER_INTENT_DRIFT_BPS, JUICER_RESERVE_HOLLAR (per vault),

@@ -21,6 +21,8 @@ function teach(decoder, manifest, out) {
     [manifest.governance]: "governance (AaveManager)", [manifest.committee]: "TC emergency admin" };
   for (const v of manifest.vaults) Object.assign(names, { [v.address]: `${v.symbol} vault`, [v.mainDebt]: `${v.symbol} Main ledger`, [v.yieldAccounting]: `${v.symbol} yield accounting` });
   if (process.env.JUICER_UPGRADE_IMPL) names[process.env.JUICER_UPGRADE_IMPL] = "CollateralVault implementation";
+  if (process.env.JUICER_UPGRADE_SUBLOOP_IMPL) names[process.env.JUICER_UPGRADE_SUBLOOP_IMPL] = "SubLoop implementation";
+  if (process.env.JUICER_UPGRADE_COMPOUND_LOGIC) names[process.env.JUICER_UPGRADE_COMPOUND_LOGIC] = "CompoundLogic";
   for (const [address, name] of Object.entries(names)) if (address) decoder.addressNames[address.toLowerCase()] = name;
   // an evm address's substrate account: "ETH\0" + the address + 8 zero bytes
   const named = decoder.resolveSubstrate.bind(decoder);
