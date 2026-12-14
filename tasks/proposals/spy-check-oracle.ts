@@ -21,10 +21,10 @@ import { task } from "hardhat/config";
 import { FORK, POOL_ADMIN, ZERO_ADDRESS } from "../../helpers";
 import ProposalDecoder from "../../helpers/proposal-decoder";
 
-const SPY_ORACLE = "0x802893C9CDD5AaC833E52783DF39e572fe8f8538";
+export const SPY_ORACLE = "0x802893C9CDD5AaC833E52783DF39e572fe8f8538";
 // ema-oracle precompile: period byte 04 = day, routed source, HOLLAR (222) -> SPY (1001356)
-const SPY_CHECK_FEED = "0x000001040000000000000000000000de000f478c";
-const SPY_MAX_DIFF_BPS = 500;
+export const SPY_CHECK_FEED = "0x000001040000000000000000000000de000f478c";
+export const SPY_MAX_DIFF_BPS = 500;
 const EVM_GAS = 1_000_000;
 
 const ORACLE_ABI = [
@@ -42,20 +42,20 @@ const FEED_ABI = [
   "function decimals() view returns (uint8)",
 ];
 
-task(
-  `spy-check-oracle`,
-  `SPY: gate CheckedOracle pushes at ${SPY_MAX_DIFF_BPS} bps around the HOLLAR->SPY day-EMA`
-).setAction(async function (_, hre) {
-  const network = FORK ? FORK : hre.network.name;
-  const admin = POOL_ADMIN[network];
+/**
+ * The SPY check switch-on: checks the oracle is the configured one, owned by the aave manager,
+ * still unchecked, and that its stored answer already sits inside the new band of the check feed
+ * (else the next push would be refused). Returns the two fallible aave-manager calls and any
+ * problems found.
+ */
+export async function spyCheckCalls(hre, admin, network) {
   const config = await loadPoolConfig(MARKET_NAME as ConfigNames);
-
+  const problems = [];
   const configured = (await getChainlinkOracles(config, network)).SPY;
-  if (configured.toLowerCase() !== SPY_ORACLE.toLowerCase()) {
-    throw new Error(
+  if (configured.toLowerCase() !== SPY_ORACLE.toLowerCase())
+    problems.push(
       `markets/hydration SPY aggregator ${configured} != ${SPY_ORACLE}`
     );
-  }
 
   const oracle = new hre.ethers.Contract(
     SPY_ORACLE,
@@ -87,18 +87,15 @@ task(
     feed.decimals(),
   ]);
 
-  if (owner.toLowerCase() !== admin.toLowerCase()) {
-    throw new Error(`oracle owner ${owner} != aave manager ${admin}`);
-  }
-  if (checkOracle.toLowerCase() !== ZERO_ADDRESS.toLowerCase()) {
-    throw new Error(`SPY oracle already checked against ${checkOracle}`);
-  }
-  if (emaDecimals !== 8 || ema.lte(0)) {
-    throw new Error(`check feed answers ${ema} with ${emaDecimals} decimals`);
-  }
+  if (owner.toLowerCase() !== admin.toLowerCase())
+    problems.push(`SPY oracle owner ${owner} != aave manager ${admin}`);
+  if (checkOracle.toLowerCase() !== ZERO_ADDRESS.toLowerCase())
+    problems.push(`SPY oracle already checked against ${checkOracle}`);
+  if (emaDecimals !== 8 || ema.lte(0))
+    problems.push(`SPY check feed answers ${ema} with ${emaDecimals} decimals`);
 
   const fmt8 = (v) => (Number(v.toString()) / 1e8).toFixed(2);
-  const devBps = (Number(answer) / Number(ema) - 1) * 1e4;
+  const devBps = ema.gt(0) ? (Number(answer) / Number(ema) - 1) * 1e4 : NaN;
   console.log(`SPY CheckedOracle ${SPY_ORACLE}`);
   console.log(
     `  answer ${fmt8(answer)} at ${new Date(
@@ -111,11 +108,12 @@ task(
       0
     )} bps (band after enactment ${SPY_MAX_DIFF_BPS})`
   );
-  if (Math.abs(devBps) > SPY_MAX_DIFF_BPS) {
-    console.warn(
-      "  WARNING: a push at today's stored price would be rejected; recheck before submitting"
+  if (!(Math.abs(devBps) <= SPY_MAX_DIFF_BPS))
+    problems.push(
+      `SPY stored answer ${devBps.toFixed(
+        0
+      )} bps from its check feed: the next push would be refused`
     );
-  }
 
   const txs = [];
   for (const data of [
@@ -131,6 +129,21 @@ task(
       })
     );
   }
+  return { txs, problems };
+}
+
+task(
+  `spy-check-oracle`,
+  `SPY: gate CheckedOracle pushes at ${SPY_MAX_DIFF_BPS} bps around the HOLLAR->SPY day-EMA`
+).setAction(async function (_, hre) {
+  const network = FORK ? FORK : hre.network.name;
+  const { txs, problems } = await spyCheckCalls(
+    hre,
+    POOL_ADMIN[network],
+    network
+  );
+  if (problems.length)
+    throw new Error(`preflight failed:\n  ${problems.join("\n  ")}`);
 
   const preimage = await generateProposalV2(txs, false);
   const decoder = new ProposalDecoder(hre);

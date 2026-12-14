@@ -165,7 +165,11 @@ converted at the accepted USDT/USD price. A Root dry run emitted 22 distinct
    price parity match the spec. The aave-manager call goes through `utility.dispatchAsFallible`
    + `dispatcher.dispatchEvmCall`, so an EVM revert fails the whole batch — the peg change
    included; `dispatchAsAaveManager` would have recorded the failure and applied the rest.
-   Dry-run must show `AssetSourceUpdated` for all 28 reserves and the 10044 peg update.
+   The batch ends with the SPY check switch-on (`setMaxDiffBps(500)`, `setCheckOracle` HOLLAR→SPY
+   day EMA; `docs/checked-oracles-hydration.md`). Dry-run must show `AssetSourceUpdated` for all 28
+   reserves, the 10044 peg update and three successful EVM calls. Fork, finalized head
+   18,132,432: all of that, then the SPY receiver's $2,000,000,000 push reverts where it was
+   accepted before, the stored price and +4 % pass, ±6 % revert.
 4. Update `markets/hydration` `ChainlinkAggregator` / `USDOracleAdapter` with the
    deployed addresses.
 

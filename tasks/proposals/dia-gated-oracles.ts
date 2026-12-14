@@ -2,8 +2,8 @@
 //
 // money-market sources: every DIA-fed reserve moves onto its GatedOracle, every
 // USDOracleAdapter that multiplied by a raw DIA feed onto its gated twin, each HOLLAR pool share
-// onto a gate over its share-in-HOLLAR EMA, and the pool 10044 peg (aEURC) onto the gated
-// EUR/USD. deploy first: deploy-gated-oracles-hydration. Root, atomic: the aave-manager call
+// onto a gate over its share-in-HOLLAR EMA, the pool 10044 peg (aEURC) onto the gated
+// EUR/USD, and the SPY CheckedOracle's check switched on (spy-check-oracle). deploy first: deploy-gated-oracles-hydration. Root, atomic: the aave-manager call
 // goes through dispatchAsFallible + dispatchEvmCall, so an EVM revert fails the whole batch. the
 // preflight refuses to build unless every gate and adapter is wired as specified.
 //
@@ -25,6 +25,7 @@ import { FORK, POOL_ADMIN } from "../../helpers";
 import { getAaveOracle } from "../../helpers/contract-getters";
 import ProposalDecoder from "../../helpers/proposal-decoder";
 import { parity } from "../../helpers/price-parity.js";
+import { spyCheckCalls } from "./spy-check-oracle";
 import {
   GATED_ORACLES,
   GATED_ADAPTERS,
@@ -237,12 +238,15 @@ task(
     );
   }
 
+  const spy = await spyCheckCalls(hre, admin, network);
+  problems.push(...spy.problems);
+
   if (problems.length)
     throw new Error(`preflight failed:\n  ${problems.join("\n  ")}`);
   console.log(
     `preflight ok: ${GATED_ORACLES.length + GATED_POOLS.length} gates, ${
       GATED_ADAPTERS.length
-    } adapters`
+    } adapters, SPY check`
   );
 
   const txs = [];
@@ -265,6 +269,7 @@ task(
   txs.push(
     api.tx.stableswap.updateAssetPegSource(HEURC_POOL, AEURC, { MMOracle: eur })
   );
+  txs.push(...spy.txs);
 
   const preimage = await generateProposalV2(txs, false);
   const decoder = new ProposalDecoder(hre);

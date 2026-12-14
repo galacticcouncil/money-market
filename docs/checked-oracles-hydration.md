@@ -111,7 +111,9 @@ was deployed in unchecked mode (`checkOracle = 0`): its 100 bps band was inert a
 stored every positive price the pusher sent. `tasks/proposals/spy-check-oracle.ts`
 switches the check on in place, as two aave-manager calls on Root, each through
 `utility.dispatchAsFallible` + `dispatcher.dispatchEvmCall` so a revert in either fails both.
-AaveOracle source, pusher and stored price stay as they are.
+AaveOracle source, pusher and stored price stay as they are. The same two calls also ride at the
+end of `dia-gated-oracles` (`spyCheckCalls`), so one referendum gates the DIA feeds and checks
+SPY; its preflight refuses to build if SPY's stored answer is already outside the new band.
 
 | | SPY |
 |---|---|
