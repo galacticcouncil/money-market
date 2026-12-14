@@ -74,7 +74,7 @@ JuicerLean/
    ├─ AuditProgress.lean  conditional queue and pacing progress proofs
    ├─ AuditLossAllocation.lean executable audit counterexamples for loss assignment
    ├─ PublicConfigProofs.lean band and admission setters, band triggers, borrow-to-target and admission
-   ├─ LoopConfig.lean     SubLoop's per-vault band registry and admission bound
+   ├─ LoopConfig.lean     SubLoop's per-vault band registry, admission bound and headroom exit cap
    ├─ Discount.lean       JuicerDiscount's tagged loop eligibility and capped rates
    └─ Refine.lean         Phase 3: integer floor guard conservatively refines the real floor,
                            incl. the loop-yield (accrueLoop) and re-peg fixed-point refinements
@@ -99,7 +99,8 @@ JuicerLean/
 | `solidity_dispatch_corresponds` | the complete source-pinned 33-opcode fixture dispatcher selects the same raw model call for every action |
 | `rebalanceTail_quiet` / `raw_rebalance_band` | for every band SubLoop accepts: no action between target − relever and target + delever, a relever only below that window (absent fresh credit), a delever only above it, and borrowing never overshoots the band target or breaks the synthetic floor |
 | `deposit_admitted` / `admission_uncovered_bound` | every successful deposit passed the configured admission bound, so admitted uncovered Main debt is at most bound/10000 of it |
-| `setBand_accepts` / `LoopConfig.setBand_isolated` | the setters accept exactly SubLoop's inputs, and one vault's band never moves another's |
+| `setBand_accepts` / `LoopConfig.setBand_isolated` | the setters accept exactly SubLoop's inputs, delever points past the liquidation threshold included, and one vault's band never moves another's |
+| `headroom_exit_no_delever` / `LoopConfig.exitCap_le_valid` | the headroom exit cap is the band's delever point less the exit gap, at most max LTV + 25%; a state no worse than what the gate admitted does not delever |
 | `Discount.vault_rate_unchanged` / `Discount.loop_rate` | the loop tag never changes a vault's Main rate; the loop is discounted at its own rate on at most its cap, and every cached rate is at most 10000 |
 | `redemption_claimAmount_preserves` / `partial_claim_stays_open` | exact-amount claims keep every redemption bound; a claim of less than the settled amount keeps the request open |
 | `validSolidityTrace_invariant` | every arbitrary finite raw trace in the certified Solidity action domain preserves the combined public invariant |

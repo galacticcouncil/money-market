@@ -44,7 +44,8 @@ references and method ids for 11 production contracts; the checks fail if either
 | checked arithmetic and failure | `Checked`, checked account/backing/borrow/batch/claim/rescale operations | success refinement, exact arithmetic revert classes, atomic failure semantics; 488 primitive, 40 account and eight backing comparisons |
 | external observations | `payValid`, `exactReceipt`, `exactPayment`, callback/arrival theorems | conditional cash/debt bounds; detection threshold does not authenticate token origin |
 | `CompoundLogic.rebalance` band; deposit admission | `Band`, `targetLtv`, `admission`, opcodes 9, 0, 31 and 32 | for every band SubLoop accepts: quiet between the relever and delever triggers, borrowing capped at the band target with the synthetic floor intact, delevers only above the trigger; every successful deposit passed the configured bound; banded and launch-configured stateful campaigns |
-| `SubLoop.setRebalanceBand`, `rebalanceBand`, `setAdmissionMaxDeficitBps` | `LoopConfig.setBand`, `bandOf`, `setAdmission` | acceptance, default read-back, per-vault isolation and model-band validity; a 160-step history against the production SubLoop |
+| `SubLoop.setRebalanceBand`, `rebalanceBand`, `setAdmissionMaxDeficitBps` | `LoopConfig.setBand`, `bandOf`, `setAdmission` | acceptance, default read-back, per-vault isolation and model-band validity; a 160-step history against the production SubLoop on an 80/85 reserve, delever points past the liquidation threshold included |
+| `CompoundLogic._headroomOpen` cap and LTV test | `LoopConfig.exitCap`, `headroomFits`, `headroom_exit_no_delever` | the cap is the band's delever point less the exit gap; an admitted exit leaves the next rebalance at or under the delever point; no vector binding, Solidity tests only |
 | `JuicerDiscount.balanceOf`, `calculateDiscountRate` and rate/cap setters | `Discount.rate`, `loopEligibility`, setters | tag round trip, untagged Main rate unchanged, loop discounted at its own rate on at most its cap, every rate at most 10000; 360 rate and 15 setter comparisons against the production contract |
 
 ## integer properties
@@ -482,9 +483,12 @@ grows, which the public-call machine already takes as an arbitrary observation; 
 accrual is outside this repository and is not modeled. the stateful fixtures keep one vault and a 7500
 max LTV, so per-vault band isolation rests on the registry proof and its production comparison.
 headroom exits (`SubLoop.setExitHeadroom`, the headroom branch of `CompoundLogic.startExit`) are
-outside the model. the stateful fixtures plug a yield source without `exitHeadroom`, which reads as
-off, so every exit they replay takes the unwind queue; the headroom path is covered by Solidity tests
-(`KeeperOps`).
+outside the public-call model. `LoopConfig.exitCap` and `headroomFits` model only the gate: its cap,
+the band's delever point less the exit gap, and its LTV test; `headroom_exit_no_delever` proves that
+a state no worse than what the gate admitted is quiet on the delever side, for every band SubLoop
+accepts. no LT enters either the gate or the band setter. the stateful fixtures plug a yield source
+without `exitHeadroom`, which reads as off, so every exit they replay takes the unwind queue; the
+headroom path and the gate's Solidity binding are covered by Solidity tests (`KeeperOps`).
 
 Aave/token observations must be truthful, oracle prices/configuration valid, and external calls
 successful where their results are model inputs. matching ICE's 99%-minimum arrival heuristic

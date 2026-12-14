@@ -1,14 +1,14 @@
 {
   "baseRevision": "a4a889575bd64664ee6b9a491982b5c33fee348f",
-  "change": "deposit's TVL cap counts the assets of holders who stay (stayingAssets), in CollateralVault and the public-call model, with a market-campaign segment at the cap edge; rebalance's exit gate counts started exits and the loop's unpaid claim, not waiting requests; bytecode and deposit body pins follow",
+  "change": "SubLoop's band setter drops the liquidation-threshold check, so the model's band acceptance is exact and the config replay runs on an 80/85 reserve; CompoundLogic caps headroom exits at the band's delever point less the gap, modelled as LoopConfig.exitCap and headroomFits with the no-delever theorem; bytecode pins follow",
   "formalBaseRevision": "21f5aa7b203d0ae79f44e05c87ed75f8d242a1ef",
-  "reviewed": "2026-12-08",
+  "reviewed": "2026-12-14",
   "files": {
     "src/CollateralVault.sol": "b154208ee48231500e58303af34b2e954ed1646514922ed255e6ef0adb432289",
     "src/JuicerYieldAccounting.sol": "fe7fbac094f1e52e374dc3b97036e9fc151940c32407c7a412b65797dcd8184e",
-    "src/SubLoop.sol": "450c8c0960bb469054e3b8c4e41935d22b95547bd8d559d07b6b51a123072a68",
+    "src/SubLoop.sol": "a0490f0fc43a0eb3342e4e7a449ceaf261509a6cecce86c38c76963db0a63420",
     "src/lib/SubLoopLogic.sol": "e6f45b25c940c87f0c12d275fe8c8e34546b027e6a128cdf52e6a16f63889d60",
-    "src/lib/CompoundLogic.sol": "70a23f9d31c7e8a5bca8d2efc70bc3b64a54a54b56bfb46cf6a47e60f1dcf9a3",
+    "src/lib/CompoundLogic.sol": "f704513ef4479a6c01d1c1a55b9105545142ca69f984134c640b2e9fbbb14f95",
     "../tasks/proposals/juicer.ts": "96c6c89951f9080341c37754c62b7c6d3632f913c419b4fb0ac69ac53866a386",
     "formal/JuicerLean/FixedPoint/Runtime.lean": "e71258a493dad52869742fcb51abcf8f57f718da5a893857ff13b45f76ed1fe6",
     "formal/ParityVectors.lean": "65828495a2e8d6c30c7d7669acd2878af195b3b61645497016b10165ada96f5f",
@@ -70,7 +70,7 @@
     "formal/check-dispatch.py": "7aa74123bf7c62d212d9d124665f764721bd8d956b764ca25830e0b06efbebf8",
     "formal/check-runtime.py": "e6a8e165c11289b88ede4425d2a89f8aabdf2c6f6f9ec928d5b427e61bc8ea1d",
     "formal/check-bytecode.py": "32ab0923c948c708830aafdecbd726e6b134aa30f0d882daa8ba58f5177c3202",
-    "formal/bytecode-manifest.json": "15781d0da04a318900644dff7e204e5617f148cc25213505dd95286ad1c4dc82",
+    "formal/bytecode-manifest.json": "c87bb0d09d0ba1890a2d8071cd3fbe0d4e063cb45041fe88359d2201f0819b74",
     "test/formal/RescaleAmplification.t.sol": "0d3ceab17f24d4280fdbd51334a21cfe6fcc9855ea235c8b40aad8a927e57c5f",
     "test/formal/RescaleEconomics.t.sol": "c72d1e9a1b986c511b00b4e63f6be80a8513e35a3f1b711f3adb1d259711bb3a",
     "test/formal/RescaleFeasibility.t.sol": "8be00e1f0bcaf5014cd68b08887f5b5ea7482c322b656c764cd7cec4017d08d9",
@@ -172,10 +172,10 @@
     "test/AuditPolicyResolution.t.sol": "b1f829c2758869b7d5dfde5f1c5b6beea05e1c0e6095001b1d4dec3809914da9",
     "test/YieldEntryFairness.t.sol": "172b974ac70aecfc8c31fe2b377f17cca44c8919fa6411bca0f5ebde3a06e785",
     "test/helpers/Deficit.sol": "015cb01365af78a474268e582898a2fec5c6165d28aa9dfdf240e05b8d00ec44",
-    "formal/JuicerLean/FixedPoint/PublicConfigProofs.lean": "ce4a83055358b2af76521e3529b154fbebf3aa7d9fbf35d803b6253ac2945e88",
-    "formal/JuicerLean/FixedPoint/LoopConfig.lean": "4069a040e3e5c22b7d68993ab31de0b729b02e5edcfd0ac1268b1a69e45a7c14",
+    "formal/JuicerLean/FixedPoint/PublicConfigProofs.lean": "5df8982aa090a0fc4f3b2f5f418f8c80a2c08df9945ec63fa00f0ff55795e116",
+    "formal/JuicerLean/FixedPoint/LoopConfig.lean": "c79b1b313405fc66ba06c88b9fc5fa847969c6867c8455b45741cff93df29b07",
     "formal/JuicerLean/FixedPoint/Discount.lean": "f8e8291b5e7c66db7c5496659326cb9b33e7e566a58051a874807be1ff48b085",
     "formal/ConfigVectors.lean": "55562a36022838264f74b21ad222752b223b48bd680b47ac70c9239d2c604556",
-    "test/formal/LeanConfigParity.t.sol": "3886afe8b7b6f18f2b183014d5fc460585e92045c74cee0675465a0df9afe3cc"
+    "test/formal/LeanConfigParity.t.sol": "5e30802464abbde5c965b3db13b87ebec658f4564bb63ad4541e774a5ce8a325"
   }
 }

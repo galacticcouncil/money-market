@@ -101,4 +101,49 @@ def modelBand (r : Registry) (h : Valid r) (v : Nat) : PublicCalls.Band :=
 theorem modelBand_view (r : Registry) (h : Valid r) (v : Nat) :
     ((modelBand r h v).gap, (modelBand r h v).relever, (modelBand r h v).delever) = bandOf r v := rfl
 
+-- CompoundLogic._headroomOpen: the cap is the band's delever point less the exit gap; the
+-- reserve's liquidation threshold takes no part, in the cap or in the band setter
+def exitCap (maxLtv : Nat) (band : Nat × Nat × Nat) (enabled : Bool) (gap : Nat) : Option Nat :=
+  let point := maxLtv - band.1 + band.2.2
+  if !enabled || point ≤ gap then none else some (point - gap)
+
+-- the vault's debt against the collateral left in Aave after this exit and the releases still owed
+def headroomFits (cap debt8 value8 supplied leaving : Nat) : Bool :=
+  leaving < supplied && 0 < value8 && debt8 * 10000 ≤ value8 * (supplied - leaving) / supplied * cap
+
+theorem exitCap_le_point {maxLtv cap gap : Nat} {band : Nat × Nat × Nat} {enabled : Bool}
+    (h : exitCap maxLtv band enabled gap = some cap) : cap ≤ maxLtv - band.1 + band.2.2 := by
+  unfold exitCap at h
+  dsimp only at h
+  split at h
+  · cases h
+  · cases h
+    omega
+
+theorem exitCap_le_valid {r : Registry} (hr : Valid r) {v maxLtv cap gap : Nat} {enabled : Bool}
+    (h : exitCap maxLtv (bandOf r v) enabled gap = some cap) : cap ≤ maxLtv + 2500 := by
+  have := exitCap_le_point h
+  have := (bandOf_valid r hr v).2.2.2.2
+  omega
+
+-- launch band 500/1000/800 under an 80% max LTV caps exits at 83%, was 80%; a 78/90 band at 90%,
+-- over an 85% liquidation threshold
+theorem exitCap_examples :
+    exitCap 8000 (500, 1000, 800) true 0 = some 8300 ∧ exitCap 8000 (200, 1000, 1200) true 0 = some 9000 ∧
+      exitCap 8000 (0, 500, 300) true 0 = some 8300 ∧ exitCap 8000 (500, 1000, 800) false 0 = none ∧
+      exitCap 8000 (500, 1000, 800) true 8300 = none := by
+  decide
+
+-- the debt the next rebalance reads against the collateral it reads, when that is no more debt and
+-- at least the gate's collateral estimate, stays at or under the cap
+theorem headroomFits_ltv {cap debt8 value8 supplied leaving debt8' value8' : Nat}
+    (h : headroomFits cap debt8 value8 supplied leaving = true)
+    (hv : value8 * (supplied - leaving) / supplied ≤ value8') (hd : debt8' ≤ debt8) :
+    debt8' * 10000 / value8' ≤ cap := by
+  simp only [headroomFits, Bool.and_eq_true, decide_eq_true_eq] at h
+  apply Nat.div_le_of_le_mul
+  calc debt8' * 10000 ≤ debt8 * 10000 := Nat.mul_le_mul_right _ hd
+    _ ≤ value8 * (supplied - leaving) / supplied * cap := h.2
+    _ ≤ value8' * cap := Nat.mul_le_mul_right _ hv
+
 end Juicer.LoopConfig

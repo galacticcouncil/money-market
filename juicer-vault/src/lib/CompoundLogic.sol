@@ -209,11 +209,13 @@ contract CompoundLogic {
         return (true, held - unwind, debt);
     }
 
-    /// @dev on for this vault, and its LTV after this exit and the releases still owed stays under the cap
+    /// @dev on for this vault, and its LTV after this exit and the releases still owed stays under the cap:
+    /// the band's delever point less the gap, past which a delever would sell what the exit saved
     function _headroomOpen(ICompoundVault v, Exit memory e) private view returns (bool) {
         uint256 cap;
         try IExitHeadroom(address(v.yieldSource())).exitHeadroom(address(this)) returns (bool enabled, uint16 gap) {
-            cap = v.pool().getConfiguration(address(v.collateral())) & LTV_MASK;
+            (uint256 target,, uint256 delever) = _band(v, v.pool());
+            cap = target + delever;
             if (!enabled || cap <= gap) return false;
             cap -= gap;
         } catch {

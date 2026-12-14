@@ -34,16 +34,18 @@ contract LeanConfigParityTest is Test {
         MockERC20 aPrime = new MockERC20("aPRIME", "aPRIME", 6);
         SubLoop loop = SubLoop(Artifacts.proxy(Artifacts.subLoop(), abi.encodeCall(SubLoop.initialize,
             (address(pool), address(hollar), address(prime), address(aPrime), 1.05e18, 1.10e18, address(this)))));
-        // a reserve at ltv 0 and the widest threshold, so the model's bounds alone decide
+        // gigaeth's and tbtc's 80% max ltv and 85% threshold: the model has no threshold either
         MockERC20 collateral = new MockERC20("COLL", "COLL", 18);
-        pool.initReserve(address(collateral), address(0xA7), address(0xD7), type(uint16).max, 0, 18, 1e18);
+        pool.initReserve(address(collateral), address(0xA7), address(0xD7), 8_500, 8_000, 18, 1e18);
         address[3] memory vaults = [address(new CollateralStub(address(collateral))),
             address(new CollateralStub(address(collateral))), address(new CollateralStub(address(collateral)))];
         loop.registerVault(vaults[0]);
         loop.registerVault(vaults[1]);
         uint256 n = _count("band");
+        uint256 pastThreshold;
         for (uint256 i; i < n; ++i) {
             uint256[] memory r = _row("band", i);
+            if (r[0] == 0 && r[5] == 1 && r[3] != 0 && (r[2] < 8_000 ? 8_000 - r[2] : 0) + r[4] >= 8_500) ++pastThreshold;
             bytes memory data = r[0] == 0
                 ? abi.encodeCall(loop.setRebalanceBand, (vaults[r[1]], uint16(r[2]), uint16(r[3]), uint16(r[4])))
                 : abi.encodeCall(loop.setAdmissionMaxDeficitBps, (uint16(r[4])));
@@ -58,6 +60,7 @@ contract LeanConfigParityTest is Test {
             }
             assertEq(loop.admissionMaxDeficitBps(), r[15], "admission bound");
         }
+        assertGt(pastThreshold, 0, "accepted delever points past the threshold");
     }
 
     function _discount() internal returns (JuicerDiscount discount, MockDiscountLoop loop) {
