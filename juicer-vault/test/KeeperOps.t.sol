@@ -13,6 +13,7 @@ import {MockDispatch} from "./mocks/MockDispatch.sol";
 import {Artifacts} from "./helpers/Artifacts.t.sol";
 import {CollateralStub} from "./mocks/CollateralStub.sol";
 import {JuicerMainDebt} from "../src/JuicerMainDebt.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /// @notice keeper ops: rebalance toward the live max ltv, and maintainPeg re-topping
 ///         the synthetic as main debt accrues.
@@ -136,6 +137,22 @@ contract KeeperOpsTest is Test {
 
         // peg restored: synth*LT >= debt again
         assertGe(aSynth.balanceOf(address(vault)) * SYNTH_LT / 1e4, hollarDebt.balanceOf(address(vault)), "peg restored");
+    }
+
+    function test_pegRefillsOnlyPastHalfTheBuffer() public {
+        uint256 synth = vault.syntheticSupplied();
+        uint256 limit = synth * SYNTH_LT * 1e4 / (1e4 * 10025);
+        uint256 debt = hollarDebt.balanceOf(address(vault));
+        hollarDebt.mint(address(vault), limit - debt);
+        assertEq(vault.maintainPeg(), 0, "the last debt the buffer covers");
+        hollarDebt.mint(address(vault), 1);
+        assertGt(vault.maintainPeg(), 0, "one wei more refills");
+    }
+
+    function testFuzz_pegThresholdIsTheRoundedUpMulDiv(uint256 debt, uint256 lt) public pure {
+        debt = bound(debt, 0, 1e40);
+        lt = bound(lt, 1, type(uint16).max);
+        assertEq(Math.ceilDiv(debt * (1e4 * 10025), lt * 10000), Math.mulDiv(debt, 1e4 * 10025, lt * 10000, Math.Rounding.Up));
     }
 
     /// @notice hammering rebalance must not inflate the de-lever target, over-unwind
@@ -315,11 +332,21 @@ contract KeeperOpsTest is Test {
 
     function test_exitsStillHoldPriceResizingInsideABand() public {
         _studyBand(vault);
-        vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
+        uint256 id = vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
+        vm.warp(vault.unwindEligibleAt(id));
+        vault.startUnwinds(1);
         uint256 debtBefore = hollarDebt.balanceOf(address(vault));
         pool.setPrice(address(eth), 3_500e18);
         vault.rebalance();
-        assertEq(hollarDebt.balanceOf(address(vault)), debtBefore, "64% waits for the exit");
+        assertEq(hollarDebt.balanceOf(address(vault)), debtBefore, "64% waits for the started exit");
+    }
+
+    function test_waitingRequestsLeavePriceResizingAlone() public {
+        _studyBand(vault);
+        vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
+        pool.setPrice(address(eth), 3_500e18);
+        vault.rebalance();
+        assertApproxEqRel(hollarDebt.balanceOf(address(vault)), 2_625e18, 0.01e18, "64% relevers to 75% while the request waits");
     }
 
     function _exitNinetyPercentSettled(bool claimIt) internal {
@@ -362,18 +389,86 @@ contract KeeperOpsTest is Test {
         _thirtyDollarDepositDeploysAtTarget();
     }
 
-    function test_bandDeleverStaysUnderTheLiquidationThreshold() public {
-        // eth: max ltv 75%, liquidation threshold 85%
-        vm.expectRevert(SubLoop.InvalidParameters.selector);
-        loop.setRebalanceBand(address(vault), 0, 1_000, 1_000);
-        loop.setRebalanceBand(address(vault), 0, 1_000, 999);
-        vm.expectRevert(SubLoop.InvalidParameters.selector);
-        loop.setRebalanceBand(address(vault), 500, 1_000, 1_500);
-        loop.setRebalanceBand(address(vault), 500, 1_000, 1_499);
+    function test_bandDeleverMayPassTheLiquidationThreshold() public {
+        pool.setLtv(address(eth), 8000);
+        vm.expectEmit(true, false, false, true, address(loop));
+        emit SubLoop.RebalanceBandSet(address(vault), 200, 1_000, 1_200);
+        loop.setRebalanceBand(address(vault), 200, 1_000, 1_200);
+        (uint16 target, uint16 relever, uint16 delever) = loop.rebalanceBand(address(vault));
+        assertEq(target, 200);
+        assertEq(relever, 1_000);
+        assertEq(delever, 1_200, "delevers at 90%, over the 85% threshold");
+        loop.setRebalanceBand(address(vault), 0, 1_000, 2_500);
+        (,, delever) = loop.rebalanceBand(address(vault));
+        assertEq(delever, 2_500, "max ltv + 25%: 105%");
         pool.initReserve(address(eth), address(aEth), address(ethDebt), 7_600, 7_500, 18, 3_000e18);
-        vm.expectRevert(SubLoop.InvalidParameters.selector);
         loop.setRebalanceBand(address(vault), 0, 1_000, 100);
+        uint16[3][6] memory invalid = [
+            [uint16(0), 0, 800], [uint16(0), 1_000, 0], [uint16(5_001), 1_000, 800],
+            [uint16(0), 5_001, 800], [uint16(0), 1_000, 2_501], [uint16(1), 0, 0]
+        ];
+        for (uint256 i; i < invalid.length; ++i) {
+            vm.expectRevert(SubLoop.InvalidParameters.selector);
+            loop.setRebalanceBand(address(vault), invalid[i][0], invalid[i][1], invalid[i][2]);
+        }
         loop.setRebalanceBand(address(vault), 0, 0, 0);
+        (target, relever, delever) = loop.rebalanceBand(address(vault));
+        assertEq(target, 0);
+        assertEq(relever, 500);
+        assertEq(delever, 300);
+    }
+
+    function _wideBand() internal {
+        pool.setLtv(address(eth), 8000);
+        loop.setRebalanceBand(address(vault), 200, 100, 1_200);
+        vault.rebalance();
+        loop.setRebalanceBand(address(vault), 200, 1_000, 1_200);
+        assertApproxEqAbs(_ltv(), 7_800, 1, "75% relevers to 78%");
+    }
+
+    function _ltv() internal view returns (uint256) {
+        (uint256 coll8, uint256 debt8,,,,) = pool.getUserAccountData(address(vault));
+        return debt8 * 10_000 / (coll8 - vault.syntheticSupplied() / 1e10);
+    }
+
+    function _priceAt(uint256 ltvBps) internal view returns (uint256) {
+        return hollarDebt.balanceOf(address(vault)) * 1e18 / aEth.balanceOf(address(vault)) * 10_000 / ltvBps;
+    }
+
+    function _assertHealthy() internal view {
+        (,,,,, uint256 hf) = pool.getUserAccountData(address(vault));
+        assertGe(hf, 1e18, "the synthetic floor holds the vault's hf");
+    }
+
+    function _deleverFrom(uint256 ltvBps) internal {
+        _ramp();
+        _wideBand();
+        pool.setPrice(address(eth), _priceAt(8_800));
+        vault.rebalance();
+        assertEq(vault.deleverTarget(), 0, "88% is over the threshold, inside 68-90");
+        _assertHealthy();
+        pool.setPrice(address(eth), _priceAt(ltvBps));
+        _assertHealthy();
+        vault.rebalance();
+        assertGt(vault.deleverTarget(), 0, "past 90% delevers");
+        _assertHealthy();
+        for (uint256 i; i < 400 && loop.unwindTargetEquity() != 0; ++i) {
+            loop.pokeRepay();
+            _assertHealthy();
+        }
+        vault.pokeSettle();
+        _assertHealthy();
+        assertEq(vault.deleverTarget(), 0, "the delever settled");
+        assertApproxEqAbs(_ltv(), 7_800, 50, "back to 78%");
+        assertGe(aSynth.balanceOf(address(vault)) * SYNTH_LT / 1e4, hollarDebt.balanceOf(address(vault)), "INV-1");
+    }
+
+    function test_deleverFromPastTheLiquidationThresholdCompletes() public {
+        _deleverFrom(9_500);
+    }
+
+    function test_deleverFromPastOneHundredPercentCompletes() public {
+        _deleverFrom(12_000);
     }
 
     function test_aLoopWithoutBandsKeepsTheDefaultBand() public {
@@ -481,7 +576,7 @@ contract KeeperOpsTest is Test {
 
     function test_headroomStaysUnderTheCap() public {
         uint256 id = _requestTenth(0.99e18);
-        pool.setPrice(address(eth), 3_000e18); // back at the 75% max
+        pool.setPrice(address(eth), 3_000e18); // 75%: a tenth takes it past the 78% delever point
         loop.setExitHeadroom(address(vault), true, 0);
         _fundReserve(100e18);
         vault.startUnwinds(1);
@@ -501,7 +596,7 @@ contract KeeperOpsTest is Test {
         _ramp();
         pool.setPrice(address(eth), 3_600e18);
         pool.setPrice(address(prime), 1.01e18);
-        loop.setExitHeadroom(address(vault), true, 1_000); // cap 65%
+        loop.setExitHeadroom(address(vault), true, 1_000); // cap 68%: the 78% delever point less 10%
         uint256 tenth = vault.requestRedeem(vault.balanceOf(address(this)) / 10, address(this));
         uint256 small = vault.requestRedeem(vault.balanceOf(address(this)) / 100, address(this));
         vm.warp(block.timestamp + vault.withdrawalDelay());
@@ -512,7 +607,86 @@ contract KeeperOpsTest is Test {
         vault.pokeSettle();
         vault.startUnwinds(1);
         (, debtShare,,) = _redemption(small);
-        assertEq(debtShare, 0, "a small exit fits under 65%");
+        assertEq(debtShare, 0, "a small exit fits under 68%");
+    }
+
+    function _requestTo(uint256 ltvBps) internal returns (uint256 id) {
+        uint256 supply = vault.totalSupply() - vault.totalQueuedShares();
+        id = vault.requestRedeem(supply * (ltvBps - _ltv()) / ltvBps, address(this));
+        vm.warp(block.timestamp + vault.withdrawalDelay());
+    }
+
+    function _settleExit(uint256 id) internal {
+        vault.pokeSettle();
+        for (uint256 i; i < 400 && loop.unwindTargetEquity() != 0; ++i) loop.pokeRepay();
+        vault.pokeSettle();
+        vault.claim(id, address(this), type(uint256).max);
+    }
+
+    function test_headroomExitFitsUpToTheDeleverPoint() public {
+        _ramp();
+        _wideBand();
+        pool.setPrice(address(prime), 1.01e18);
+        loop.setExitHeadroom(address(vault), true, 0);
+        uint256 loopShares = vault.loopShares();
+        uint256 debt = hollarDebt.balanceOf(address(vault));
+        uint256 id = _requestTo(8_700);
+        vault.startUnwinds(1);
+        (, uint256 debtShare,,) = _redemption(id);
+        assertEq(debtShare, 0, "87% is past the 80% max ltv and under the 90% delever point");
+        assertLt(loopShares - vault.loopShares(), loopShares / 50, "only the surplus leaves the loop");
+        _settleExit(id);
+        assertEq(hollarDebt.balanceOf(address(vault)), debt, "the holders who stay keep the debt");
+        assertApproxEqAbs(_ltv(), 8_700, 5, "over the 85% threshold");
+        _assertHealthy();
+    }
+
+    function test_headroomExitPastTheDeleverPointUnwinds() public {
+        _ramp();
+        _wideBand();
+        pool.setPrice(address(prime), 1.01e18);
+        loop.setExitHeadroom(address(vault), true, 0);
+        uint256 loopShares = vault.loopShares();
+        uint256 id = _requestTo(9_200);
+        vault.startUnwinds(1);
+        (, uint256 debtShare,,) = _redemption(id);
+        assertGt(debtShare, 0, "92%: the queue, with the exit's debt share");
+        assertGt(loopShares - vault.loopShares(), loopShares / 10, "the whole slice unwinds");
+    }
+
+    function test_headroomExitUnderTheDeleverPointLeavesTheBandQuiet() public {
+        _ramp();
+        _wideBand();
+        pool.setPrice(address(prime), 1.01e18);
+        loop.setExitHeadroom(address(vault), true, 0);
+        uint256 id = _requestTo(8_990);
+        vault.startUnwinds(1);
+        (, uint256 debtShare,,) = _redemption(id);
+        assertEq(debtShare, 0, "89.9% fits");
+        _settleExit(id);
+        uint256 ltv = _ltv();
+        assertGt(ltv, 8_950);
+        assertLe(ltv, 9_000, "at or under the delever point");
+        uint256 debt = hollarDebt.balanceOf(address(vault));
+        uint256 loopShares = vault.loopShares();
+        vault.rebalance();
+        assertEq(vault.deleverTarget(), 0, "no delever");
+        assertEq(vault.loopShares(), loopShares);
+        assertEq(hollarDebt.balanceOf(address(vault)), debt);
+    }
+
+    function test_headroomOffUnderAWideBandTakesTheQueue() public {
+        _ramp();
+        _wideBand();
+        pool.setPrice(address(prime), 1.01e18);
+        loop.setExitHeadroom(address(vault), true, 0);
+        loop.setExitHeadroom(address(vault), false, 0);
+        uint256 loopShares = vault.loopShares();
+        uint256 id = _requestTo(8_700);
+        vault.startUnwinds(1);
+        (, uint256 debtShare,,) = _redemption(id);
+        assertGt(debtShare, 0, "off: the queue, as before");
+        assertGt(loopShares - vault.loopShares(), loopShares / 20, "the whole slice unwinds");
     }
 
     function test_setExitHeadroomIsAdminOnlyBoundedAndPerVault() public {

@@ -98,7 +98,7 @@ contract LeanStatefulParityTest is PluggableYieldSourceTest {
 
     // launch settings on even seeds, then occasional valid, reset and rejected changes
     function _launchConfig(uint256 seed) internal {
-        if (seed % 2 == 0) { _act(31, 0, 0, 1000, 800); _act(32, 0, 0, 0, 250); }
+        if (seed % 2 == 0) { _act(31, 0, 200, 300, 1200); _act(32, 0, 0, 0, 250); }
     }
 
     function _maybeConfigure(uint256 r) internal {

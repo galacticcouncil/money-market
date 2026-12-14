@@ -15,7 +15,6 @@ import {SubLoopStorage, SubLoopLogic} from "./lib/SubLoopLogic.sol";
 interface ISourceYieldVault {
     function burnYieldShares(uint256 shares) external;
     function yieldAccounting() external view returns (address);
-    function collateral() external view returns (address);
 }
 
 /// @title SubLoop
@@ -483,7 +482,8 @@ contract SubLoop is ISubLoop, SubLoopStorage {
     }
 
     /// @notice a vault borrows to `targetGap` below its collateral's live max LTV, relevers
-    /// `releverGap` below that and delevers `deleverGap` above it; all zeros restore 0/500/300
+    /// `releverGap` below that and delevers `deleverGap` above it; all zeros restore 0/500/300.
+    /// the delever point may pass the liquidation threshold: the synthetic floor holds Main's HF
     function setRebalanceBand(address vault, uint16 targetGap, uint16 releverGap, uint16 deleverGap)
         external
         onlyRole(ADMIN_ROLE)
@@ -492,19 +492,12 @@ contract SubLoop is ISubLoop, SubLoopStorage {
         bool bounded = releverGap != 0 && deleverGap != 0 && targetGap <= 5_000 && releverGap <= 5_000
             && deleverGap <= 2_500;
         if (!hasRole(VAULT_ROLE, vault) || !(reset || bounded)) revert InvalidParameters();
-        if (!reset) {
-            // the delever point stays under the collateral's liquidation threshold
-            uint256 config = pool.getConfiguration(ISourceYieldVault(vault).collateral());
-            uint256 target = config & 0xFFFF;
-            target = target > targetGap ? target - targetGap : 0;
-            if (target + deleverGap >= (config >> 16) & 0xFFFF) revert InvalidParameters();
-        }
         _rebalanceBands[vault] = RebalanceBand(targetGap, releverGap, deleverGap);
         emit RebalanceBandSet(vault, targetGap, releverGap, deleverGap);
     }
 
     /// @notice a vault's exits settle from its LTV headroom, without selling the loop, while its LTV
-    /// after the exit stays at or under the collateral's max LTV less `gapBps`
+    /// after the exit stays at or under its band's delever point less `gapBps`
     function setExitHeadroom(address vault, bool enabled, uint16 gapBps) external onlyRole(ADMIN_ROLE) {
         if (!hasRole(VAULT_ROLE, vault) || gapBps > 10_000) revert InvalidParameters();
         _exitHeadroom[vault] = ExitHeadroom(enabled, gapBps);

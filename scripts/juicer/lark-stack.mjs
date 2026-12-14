@@ -11,7 +11,9 @@ assert.equal(r.genesis,profile.genesis);
 const keeperImage=process.env.KEEPER_IMAGE,botImage=process.env.BOT_IMAGE;
 const digest=repo=>new RegExp(`^${repo}(:[\\w][\\w.-]*)?@sha256:[0-9a-f]{64}$`);
 assert.match(keeperImage??'',digest(profile.images.keeper));
-assert.match(botImage??'',digest(profile.images.bots));
+// a keepers-only stack (no bots, no depositor) runs without a bot image or the bots' manifest config
+const botsWanted=Object.keys(profile.stack.bots??{}).length>0||process.argv.includes('--depositor');
+if(botsWanted)assert.match(botImage??'',digest(profile.images.bots));
 const stack=profile.stack,keepers=process.argv.includes('--keepers'),rpcs=stack.keeperRpcUrls,endpoints=stack.botEnv;
 assert.ok(rpcs.length&&rpcs.every(Boolean),'keepers need the chain endpoint');
 const common={stop_grace_period:'4m',logging:{driver:'json-file',options:{'max-size':'10m','max-file':'3'}},deploy:{replicas:1,update_config:{order:'stop-first',failure_action:'rollback'},restart_policy:{condition:'any',delay:'15s'},resources:{limits:{cpus:'0.50',memory:'512M'},reservations:{memory:'128M'}}}};
@@ -34,7 +36,7 @@ if(process.argv.includes('--depositor')){
  assert.ok(/^\d+$/.test(depositStart??''),'set DEPOSIT_START (unix seconds)');
  services.depositor={...common,image:botImage,environment:{BOT_MODE:'deposits',BOT_LIVE:'true',BOT_MANIFEST:'/app/manifest.json',BOT_INTERVAL_MS:'60000',DEPOSIT_START:depositStart,DEPOSIT_DURATION_S:process.env.DEPOSIT_DURATION_S??String(d.durationS),DEPOSIT_EVERY_S:process.env.DEPOSIT_EVERY_S??String(d.everyS),DEPOSIT_USERS:'8',...endpoints},configs:[{source:'juicer_manifest',target:'/app/manifest.json'}]};
 }
-const compose={version:'3.8',services,configs:{juicer_manifest:{external:true,name:MANIFEST_CONFIG}}};
+const compose={version:'3.8',services,...(botsWanted?{configs:{juicer_manifest:{external:true,name:MANIFEST_CONFIG}}}:{})};
 const file=stack.file;writeFileSync(file,JSON.stringify(compose,null,2)+'\n',{mode:0o600});
 // a new chain's summary names its swarm stack; lark 4's stays as it was
 console.log(JSON.stringify({file,keepers,genesis:r.genesis,keeperImage,botImage,services:Object.keys(services),...(profile.legacy?{}:{stack:stack.name,manifestConfig:MANIFEST_CONFIG,...(depositStart?{depositStart}:{})})}));

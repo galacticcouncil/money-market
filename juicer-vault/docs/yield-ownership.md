@@ -215,8 +215,10 @@ minute, shared by all exits and independent of TVL.
 
 With headroom exits on (`SubLoop.setExitHeadroom(vault, true, gap)`, off in
 storage, on in the launch proposal), an exit that keeps the vault's LTV at or
-under the collateral's max LTV less `gap`, counting the collateral still owed to
-earlier exits, settles without selling the loop.
+under its band's delever point less `gap`, counting the collateral still owed to
+earlier exits, settles without selling the loop. Past the delever point a
+delever back to the target would sell as much as the unwind, so the cap stops
+there; it can sit above max LTV and the liquidation threshold.
 - The holders who stay keep the exiter's loop slice together with the Main
   debt it backs: the exiter's debt share, less their share of the active Main
   cash. They give up collateral and gain loop equity of the same value.
@@ -284,9 +286,10 @@ under it, delever 3% over it, the earlier constants.
 
 The loop's `ADMIN_ROLE` sets it per vault with `setRebalanceBand(vault, target,
 relever, delever)`; all zeros restores the default. Relever and delever gaps are
-nonzero, the target and relever gaps at most 50%, the delever gap at most 25%. A
-non-default band must also delever below the collateral's liquidation threshold
-(target + delever gap < LT, read from the same reserve configuration).
+nonzero, the target and relever gaps at most 50%, the delever gap at most 25%, so
+the delever point stays within max LTV + 25%. It may pass the collateral's
+liquidation threshold: the synthetic floor, not the band, keeps Main's HF at or
+over 1 at any collateral price, and `rebalance` is not a safety delever.
 The band stays relative to the live max LTV, so a governance LTV change moves it;
 absolute bands were removed once because they drifted from governance. Earned
 credit still deploys inside the band, only up to the target.

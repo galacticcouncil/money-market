@@ -208,7 +208,7 @@ theorem depositResult_public (s : State) (caller receiver amount shares needed :
 
 def depositTail (s : State) (caller receiver amount : Nat) : Result :=
   if s.supply == 0 && caller != 0 then .error 5
-  else if s.assets+amount > s.tvlCap then .error 6
+  else if stayingAssets s+amount > s.tvlCap then .error 6
   else if activeSupply s == 0 && amount ≤ 1000 then .error 7
   else if activeSupply s != 0 && activeAssets s == 0 then .error 8
   else
@@ -263,7 +263,7 @@ theorem depositResultRaw_eq (s : State) (caller receiver amount shares needed : 
 
 def depositTailRaw (s : State) (caller receiver amount : Nat) : Result :=
   if s.supply == 0 && caller != 0 then .error 5
-  else if s.assets+amount > s.tvlCap then .error 6
+  else if stayingAssets s+amount > s.tvlCap then .error 6
   else if activeSupply s == 0 && amount ≤ 1000 then .error 7
   else if activeSupply s != 0 && activeAssets s == 0 then .error 8
   else

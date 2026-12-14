@@ -44,9 +44,9 @@ has arrived.
   credit remains for a subsequent pass, including a slice below the entry lane
   minimum. Existing backing/readiness checks still apply; tranche limits do not
   permit borrowing through an existing shortfall, and new debt requires an
-  intact synthetic floor. Waiting or unsettled exits pause price-driven resizing
+  intact synthetic floor. Started, unsettled exits pause price-driven resizing
   only: deposited and earned credit keeps deploying, as immediate deposits did
-  before deferral. Settled but unclaimed requests block nothing.
+  before deferral. Waiting requests and settled but unclaimed ones block nothing.
 - PRIME→collateral lanes share one PRIME group and have their own trade caps.
   The Harvester bounds withdrawals before burning source shares, then compounds
   only that owner's slice. Remaining earned yield stays invested and owned.

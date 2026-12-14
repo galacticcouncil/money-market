@@ -1,6 +1,7 @@
 // The launch, end to end on a local chopsticks fork of mainnet. Test fixtures (storage writes, public dev
 // keys) are confined here and to local endpoints; the deploy and the proposal run unchanged.
-//   prepare               whitelist and fund the dev deployer, keeper and user; instant blocks for the deploy
+//   prepare               whitelist and fund the dev deployer, keeper and user; instant blocks for the deploy. a
+//                         stableswap share is never storage-funded: the user buys it through its pool
 //   enact <hex file>      note, submit, pass and enact the ONE Root referendum, then every scheduled batch;
 //                         --whitelist: a TC majority whitelists the call, a WhitelistedCaller referendum dispatches it
 //   rebalance <manifest>  the first keeper rebalance: governance's bootstrap into the loop, before readiness
@@ -13,11 +14,12 @@ import {createRequire} from 'node:module';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 const require=createRequire(import.meta.url);
 const {ApiPromise,WsProvider,Keyring}=require('@polkadot/api');
-const {blake2AsHex,cryptoWaitReady}=require('@polkadot/util-crypto');
-const {compactToU8a,hexToU8a,u8aToHex,u8aConcat}=require('@polkadot/util');
+const {blake2AsHex,blake2AsU8a,cryptoWaitReady}=require('@polkadot/util-crypto');
+const {bnToU8a,compactToU8a,hexToU8a,stringToU8a,u8aToHex,u8aConcat}=require('@polkadot/util');
 const v=require('viem');
 const {mnemonicToAccount}=require('viem/accounts');
-const {launchVaults}=await import('./launch-manifest.mjs');
+const {launchVaults,DISPATCH,token}=await import('./launch-manifest.mjs');
+const {buyMax}=await import('./lark-collateral.mjs');
 const [cmd,arg]=process.argv.slice(2);
 const WS=process.env.WS||'ws://127.0.0.1:18098',RPC=WS.replace(/^ws/,'http');
 assert.match(new URL(WS).hostname,/^(127\.0\.0\.1|localhost)$/,'the rehearsal writes storage: local forks only');
@@ -26,7 +28,7 @@ const report=existsSync(REPORT)?JSON.parse(readFileSync(REPORT,'utf8')):{};
 const save=()=>writeFileSync(REPORT,JSON.stringify(report,(_,x)=>typeof x==='bigint'?x.toString():x,2)+'\n');
 const dev=i=>mnemonicToAccount('test test test test test test test test test test test junk',{addressIndex:i});
 const deployer=dev(Number(process.env.JUICER_DEPLOYER_INDEX??21)),keeper=dev(22),user=dev(23);
-const WETH=20,GOV='0xAa7e0000000000000000000000000000000Aa7e0';
+const WETH=20,GOV='0xAa7e0000000000000000000000000000000Aa7e0',ORACLE='0xAD33C0F0C42C5A0EAA65b5895D2BdB20cb6E8760';
 // the smoke's deposit by collateral, about $1,000: 0.5 GIGAETH, 0.01 tBTC
 const SMOKE={4200:{amount:5n*10n**17n,symbol:'GIGAETH'},1000765:{amount:10n**16n,symbol:'tBTC'}};
 const provider=new WsProvider(WS,2500,{},600000);
@@ -39,6 +41,7 @@ const pub=v.createPublicClient({chain,transport:v.http(RPC,{timeout:180000}),pol
 async function fund(address,balances,native){
  const who=native??await account(address),items=[];
  for(const [id,amount]of balances){
+  assert.ok(id===0||(await api.query.stableswap.pools(id)).isNone,`${id} is a stableswap share: buy it through its pool`);
   if(id===0)items.push([api.query.system.account.key(who),api.registry.createType('AccountInfo',{nonce:(await api.query.system.account(who)).nonce,providers:1,sufficients:1,data:{free:amount.toString(),reserved:0,frozen:0,flags:0}}).toHex()]);
   else items.push([api.query.tokens.accounts.key(who,id),api.registry.createType('OrmlTokensAccountData',{free:amount.toString(),reserved:0,frozen:0}).toHex()]);
  }
@@ -47,11 +50,12 @@ async function fund(address,balances,native){
 }
 
 // a dev key's EVM call with explicit gas: frontier's estimate can false-revert on precompile-heavy calls
-async function transact(who,address,a,functionName,args=[],gas=6_000_000n){
+const transact=(who,address,a,functionName,args=[],gas=6_000_000n)=>evmSend(who,address,v.encodeFunctionData({abi:a,functionName,args}),gas);
+async function evmSend(who,to,data,gas){
  const wallet=v.createWalletClient({account:who,chain,transport:v.http(RPC,{timeout:180000})}),gasPrice=await pub.getGasPrice()*2n;
  let hash;
  for(let attempt=0;;attempt++){
-  try{hash=await wallet.writeContract({address,abi:a,functionName,args,gas,gasPrice:gasPrice+BigInt(attempt),type:'legacy'});break;}
+  try{hash=await wallet.sendTransaction({to,data,gas,gasPrice:gasPrice+BigInt(attempt),type:'legacy'});break;}
   catch(e){if(attempt>=3||!String(e).includes('Expected input with 32 bytes'))throw e;}
  }
  return {hash,r:await pub.waitForTransactionReceipt({hash,timeout:240000})};
@@ -66,6 +70,10 @@ const failed=e=>{
  return /DispatchError/.test(data);
 };
 const eventsAt=async n=>(await (await api.at(await api.rpc.chain.getBlockHash(n))).query.system.events()).map(({event})=>event);
+// the vault a step exercises: the first JUICER_LAUNCH_VAULTS names, so a later vault's rehearsal never deposits into a
+// launched one (jETH sits at its cap)
+const pickVault=m=>{const keys=(process.env.JUICER_LAUNCH_VAULTS||'').split(',').map(k=>k.trim()).filter(Boolean);
+ const vault=m.vaults.find(x=>x.address&&(!keys.length||x.key===keys[0]));assert.ok(vault,`no deployed vault ${keys[0]} in the manifest`);return vault;};
 const newBlocks=async(count=1)=>{await send('dev_newBlock',[{count}]);return head();};
 // a call through the scheduler with the origin a referendum alarm or a motion would give it
 async function scheduled(call,origin){
@@ -82,6 +90,42 @@ async function rootCall(call,label){
  const bad=events.filter(failed);
  assert.equal(bad.length,0,`${label}: ${bad.map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`).join('; ')}`);
  return t;
+}
+// a share comes out of its own pool: the treasury (storage only when it is short) pays a base token whose stored
+// route ends in that pool, and the user sells it in through the dispatch precompile
+async function poolShare(who,id,amount){
+ const free=async(asset,a)=>(await api.call.currenciesApi.account(asset,a)).free.toBigInt();
+ const meta=async asset=>(await api.query.assetRegistry.assets(asset)).unwrap();
+ const price=asset=>pub.readContract({address:ORACLE,abi:v.parseAbi(['function getAssetPrice(address) view returns (uint256)']),functionName:'getAssetPrice',args:[token(asset)]}).catch(()=>null);
+ const treasury=api.registry.createType('AccountId',u8aConcat(stringToU8a('modl'),api.consts.treasury.palletId.toU8a(),new Uint8Array(20))).toString();
+ const pool=u8aToHex(blake2AsU8a(u8aConcat(stringToU8a('sts'),bnToU8a(id,{bitLength:32,isLe:true})),256));
+ const assets=(await api.query.stableswap.pools(id)).unwrap().assets.map(x=>x.toNumber()),acct=await account(who.address);
+ const priceOut=await price(id),decimalsOut=Number((await meta(id)).decimals.toString()),routes=[];
+ assert.ok(priceOut,`no oracle price for ${id}`);
+ for(const [k,r]of await api.query.router.routes.entries()){
+  const base=k.args[0].assetIn.toNumber(),route=r.unwrap(),last=route[route.length-1];
+  if(k.args[0].assetOut.toNumber()!==id||!last.pool.isStableswap||last.pool.asStableswap.toNumber()!==id)continue;
+  const m=await meta(base),priceIn=await price(base);
+  if(m.assetType.toString()!=='Token'||!priceIn)continue;
+  routes.push({base,route,need:buyMax(amount,{priceIn,priceOut,decimalsIn:Number(m.decimals.toString()),decimalsOut},300n),held:await free(base,treasury)});
+ }
+ const c=routes.find(x=>x.held>=x.need)??routes[0];
+ assert.ok(c,`no stored route into ${id} through its own pool`);
+ if(c.held>=c.need)await rootCall(api.tx.dispatcher.dispatchAsTreasury(api.tx.currencies.transfer(acct,c.base,c.need.toString())),`treasury pays ${c.need} of ${c.base}`);
+ else await fund(null,[[c.base,c.need]],acct);
+ const state=async()=>({issuance:(await api.query.tokens.totalIssuance(id)).toBigInt(),reserves:await Promise.all(assets.map(a=>free(a,pool))),base:await free(c.base,acct),share:await free(id,acct)});
+ const before=await state();
+ const {hash,r}=await evmSend(who,DISPATCH,api.tx.router.sell(c.base,id,c.need.toString(),amount.toString(),c.route).method.toHex(),3_000_000n);
+ assert.equal(r.status,'success',`router.sell ${c.base} → ${id} reverted`);
+ const after=await state(),minted=after.issuance-before.issuance,received=after.share-before.share,i=assets.indexOf(c.route[c.route.length-1].assetIn.toNumber());
+ assert.ok(received>=amount,`bought ${received} of ${id}, short of ${amount}`);
+ assert.equal(minted,received,'the share issuance moved by other than the user\'s buy');
+ assert.ok(after.reserves[i]>before.reserves[i]&&after.reserves.every((x,j)=>x>=before.reserves[j]),'the pool\'s reserves did not back the new shares');
+ const row={asset:id,pool,assets,base:c.base,route:c.route.toJSON(),funded:c.held>=c.need?'treasury':'storage',spent:before.base-after.base,received,tx:hash,block:Number(r.blockNumber),
+  issuance:{before:before.issuance,after:after.issuance},reserves:{before:before.reserves,after:after.reserves}};
+ console.log('SHARE',id,'from',row.funded,c.base,'spent',row.spent.toString(),'received',received.toString(),'issuance +',minted.toString(),
+  'reserves +',after.reserves.map((x,j)=>`${assets[j]}:${x-before.reserves[j]}`).join(' '));
+ return row;
 }
 async function signed(signer,tx,label){
  await tx.signAsync(signer,{nonce:-1});
@@ -103,11 +147,18 @@ async function enact(file,whitelisted){
  if(whitelisted){
   // the motion's close, as the collective dispatches it: a bare TC majority whitelists the launch call
   const members=(await api.query.technicalCommittee.members()).length,yes=Math.ceil(members/2);
-  const {t,events}=await scheduled(api.tx.whitelist.whitelistCall(call.hash),{technicalCommittee:{members:[yes,members]}});
+  // JUICER_WHITELIST: whitelist-proposal.mjs's motion as submitted, with the stale hashes it removes
+  const w=process.env.JUICER_WHITELIST?JSON.parse(readFileSync(process.env.JUICER_WHITELIST,'utf8')):null;
+  if(w)assert.equal(w.inner.hash,call.hash.toHex(),'JUICER_WHITELIST whitelists another call');
+  const proposal=w?api.createType('Call',w.motion.proposal):api.tx.whitelist.whitelistCall(call.hash).method,remove=w?.motion.remove??[];
+  for(const h of remove)assert.ok((await api.query.whitelist.whitelistedCall(h)).isSome,`${h} is not whitelisted before the motion`);
+  const {t,events}=await scheduled({method:proposal},{technicalCommittee:{members:[yes,members]}});
   const bad=events.filter(failed);
-  assert.equal(bad.length,0,`whitelist.whitelistCall: ${bad.map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`).join('; ')}`);
+  assert.equal(bad.length,0,`the whitelist motion: ${bad.map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`).join('; ')}`);
   assert.ok((await api.query.whitelist.whitelistedCall(call.hash)).isSome,'the launch call is not whitelisted');
-  r.whitelist={motion:`TC ${yes}/${members}`,block:t};
+  for(const h of remove)assert.ok((await api.query.whitelist.whitelistedCall(h)).isNone,`${h} is still whitelisted`);
+  r.whitelist={motion:`TC ${yes}/${members}`,block:t,proposalHash:proposal.hash.toHex(),removed:remove,
+   events:events.filter(e=>e.section==='whitelist').map(e=>`${e.section}.${e.method} ${JSON.stringify(e.data.toJSON())}`)};
   call=api.tx.whitelist.dispatchWhitelistedCallWithPreimage(call).method;
  }
  const hex=call.toHex(),hash=call.hash.toHex(),len=call.encodedLength;
@@ -160,7 +211,9 @@ async function enact(file,whitelisted){
  // every batch serviced in its own block, none postponed or left behind
  const left=[];
  for(let n=enactAt;n<=enactAt+batches-1;n++)if((await api.query.scheduler.agenda(n)).some(t=>t.isSome))left.push(n);
- r.unserviced=left;r.clean=r.blocks.every(b=>!b.failures.length)&&!left.length;save();
+ // the referendum's dispatch takes the whitelist entry with it
+ if(whitelisted)r.whitelist.consumed=(await api.query.whitelist.whitelistedCall(r.launchCall.hash)).isNone;
+ r.unserviced=left;r.clean=r.blocks.every(b=>!b.failures.length)&&!left.length&&(!whitelisted||r.whitelist.consumed);save();
  console.log('ENACTED',r.clean?'clean':'WITH FAILURES',JSON.stringify(r.blocks.map(b=>[b.block,b.failures])));
 }
 // what a keeper does first after enactment: rebalance each vault, so governance's bootstrap borrows into the
@@ -186,7 +239,7 @@ async function firstRebalance(file){
 // a user, the keeper and the queue on the enacted launch
 async function smoke(file){
  const {artifact}=await import('./native-artifacts.mjs');
- const m=JSON.parse(readFileSync(file,'utf8')),vault=m.vaults.find(x=>x.address),A=m.addresses;
+ const m=JSON.parse(readFileSync(file,'utf8')),vault=pickVault(m),A=m.addresses;
  await send('dev_setBlockBuildMode',['Instant']);
  const s=report.smoke={vault:vault.address,steps:[]};save();
  const abi=[...artifact('CollateralVault').abi,...artifact('CompoundLogic').abi.filter(x=>x.type==='event')];
@@ -205,16 +258,23 @@ async function smoke(file){
   assert.equal(r.status,'success',`${label} reverted`);
   return logs;
  }
- // the discount deployed up front is the reviewed build, bound to the aToken the referendum's initReserves made
- const discount=artifact('JuicerDiscount').deployedBytecode;
- let live=(await pub.getBytecode({address:A.discount})).slice(2).toLowerCase(),want=discount.object.replace(/^0x/,'').toLowerCase();
- for(const refs of Object.values(discount.immutableReferences??{}))for(const {start,length}of refs){
-  const mask=x=>x.slice(0,start*2)+'0'.repeat(length*2)+x.slice((start+length)*2);live=mask(live);want=mask(want);
+ // the discount deployed up front is the reviewed build, bound to the aToken the referendum's initReserves made.
+ // an adopted one, or one an earlier run deployed, is the live chain's: held to the code hash its deploy recorded
+ const recorded=m.deployments.find(d=>d.address.toLowerCase()===A.discount.toLowerCase());
+ const earlier=recorded&&(recorded.adopted||(m.runs??[]).slice(0,-1).some(r=>(r.deployments??[]).includes(recorded.label)));
+ const code=await pub.getBytecode({address:A.discount});
+ if(earlier)assert.equal(v.keccak256(code),recorded.codeHash,'the live discount differs from the code its deploy recorded');
+ else{
+  const discount=artifact('JuicerDiscount').deployedBytecode;
+  let live=code.slice(2).toLowerCase(),want=discount.object.replace(/^0x/,'').toLowerCase();
+  for(const refs of Object.values(discount.immutableReferences??{}))for(const {start,length}of refs){
+   const mask=x=>x.slice(0,start*2)+'0'.repeat(length*2)+x.slice((start+length)*2);live=mask(live);want=mask(want);
+  }
+  assert.equal(live,want,'the created discount differs from its artifact');
  }
- assert.equal(live,want,'the created discount differs from its artifact');
  const listed=(await read(m.market.pool,v.parseAbi(['function getReserveData(address) view returns ((uint256 configuration,uint128 liquidityIndex,uint128 liquidityRate,uint128 borrowIndex,uint128 borrowRate,uint128 stableRate,uint40 updatedAt,uint16 id,address aToken,address stableDebt,address variableDebt,address strategy,uint128 accrued,uint128 unbacked,uint128 isolationDebt))']),'getReserveData',[A.synth])).aToken;
  const bound=await read(A.discount,v.parseAbi(['function aSynthetic() view returns (address)']),'aSynthetic');
- s.discount={address:A.discount,matchesArtifact:true,prediction:m.prediction,listedAToken:listed,boundAToken:bound};save();
+ s.discount={address:A.discount,...(earlier?{recorded:true,adopted:!!recorded.adopted,codeHash:recorded.codeHash}:{matchesArtifact:true}),prediction:m.prediction,listedAToken:listed,boundAToken:bound};save();
  assert.equal(listed.toLowerCase(),m.prediction.aSynthetic.toLowerCase(),'initReserves made another aToken than predicted');
  assert.equal(bound.toLowerCase(),listed.toLowerCase(),'the discount reads another aToken');
  const c=SMOKE[vault.assetId];
@@ -240,6 +300,27 @@ async function smoke(file){
  assert.ok(await read(A.subLoop,loopAbi,'hasRole',[keeperRole,keeper.address]),'the keeper lacks KEEPER_ROLE');
  const intent=await call(keeper,'keeper pokeBorrowQuoted: the entry intent goes to ICE',A.subLoop,loopAbi,'pokeBorrowQuoted',[0n]);
  s.intent=intent.map(e=>e.event);
+ // the loop refuses an unwind while an intent is in flight, and settlement waits for it too. no solver runs on a
+ // fork, so once past its deadline the
+ // keeper's cleanup signer returns the input (intent.cleanupIntent), the loop pays the callback in WETH and reconciles
+ const submitted=intent.find(e=>e.event==='IntentSubmitted').args,loopAccount=await account(A.subLoop);
+ const ids=(await api.query.intent.accountIntents.keys(loopAccount)).map(k=>k.args[1].toString());
+ assert.equal(ids.length,1,'the loop should have exactly its entry intent in flight');
+ while(BigInt((await api.query.timestamp.now()).toString())<=BigInt(submitted.deadline))await newBlocks(10);
+ const wethBefore=(await api.call.currenciesApi.account(WETH,loopAccount)).free.toBigInt();
+ await send('dev_setBlockBuildMode',['Manual']);
+ await cryptoWaitReady();
+ const alice=new Keyring({type:'sr25519',ss58Format:63}).addFromUri('//Alice');
+ // a live vault's smoke runs without enact, which is what funds alice
+ if((await api.query.system.account(alice.address)).data.free.toBigInt()===0n)await fund(null,[[0,1000n*10n**12n]],alice.address);
+ const cleanup=await signed(alice,api.tx.intent.cleanupIntent(ids[0]),'intent.cleanupIntent after the deadline');
+ await newBlocks(3);
+ await send('dev_setBlockBuildMode',['Instant']);
+ s.intentCleanup={id:ids[0],deadline:submitted.deadline,block:cleanup.block,events:cleanup.events.map(e=>`${e.section}.${e.method}`),
+  loopWethSpent:(wethBefore-(await api.call.currenciesApi.account(WETH,loopAccount)).free.toBigInt()).toString(),
+  feeCurrency:(await api.query.multiTransactionPayment.accountCurrencyMap(loopAccount)).toJSON()};save();
+ await call(keeper,'keeper reconciles the loop',A.subLoop,loopAbi,'reconcile',[]);
+ assert.equal(Number((await read(A.subLoop,loopAbi,'pendingIntent'))[2]??1),0,'the intent is still pending');
  // fork only: aura rejects a 12 h timestamp jump, so this request skips the withdrawal delay, restored after
  const delay=Number(await read(vault.address,abi,'withdrawalDelay'));
  const delayData=d=>v.encodeFunctionData({abi,functionName:'setWithdrawalDelay',args:[d]});
@@ -251,24 +332,6 @@ async function smoke(file){
  const headroom=started.find(e=>e.event==='HeadroomExit');
  s.headroom=headroom?{kept:headroom.args.keptShares,unwound:headroom.args.unwoundShares,shortfall:headroom.args.shortfall}:null;
  assert.ok(headroom,'the exit did not take the headroom path');
- // settlement waits for the loop's in-flight intent. no solver runs on a fork, so once past its deadline the
- // keeper's cleanup signer returns the input (intent.cleanupIntent), the loop pays the callback in WETH and reconciles
- const submitted=intent.find(e=>e.event==='IntentSubmitted').args,loopAccount=await account(A.subLoop);
- const ids=(await api.query.intent.accountIntents.keys(loopAccount)).map(k=>k.args[1].toString());
- assert.equal(ids.length,1,'the loop should have exactly its entry intent in flight');
- while(BigInt((await api.query.timestamp.now()).toString())<=BigInt(submitted.deadline))await newBlocks(10);
- const wethBefore=(await api.call.currenciesApi.account(WETH,loopAccount)).free.toBigInt();
- await send('dev_setBlockBuildMode',['Manual']);
- await cryptoWaitReady();
- const alice=new Keyring({type:'sr25519',ss58Format:63}).addFromUri('//Alice');
- const cleanup=await signed(alice,api.tx.intent.cleanupIntent(ids[0]),'intent.cleanupIntent after the deadline');
- await newBlocks(3);
- await send('dev_setBlockBuildMode',['Instant']);
- s.intentCleanup={id:ids[0],deadline:submitted.deadline,block:cleanup.block,events:cleanup.events.map(e=>`${e.section}.${e.method}`),
-  loopWethSpent:(wethBefore-(await api.call.currenciesApi.account(WETH,loopAccount)).free.toBigInt()).toString(),
-  feeCurrency:(await api.query.multiTransactionPayment.accountCurrencyMap(loopAccount)).toJSON()};save();
- await call(keeper,'keeper reconciles the loop',A.subLoop,loopAbi,'reconcile',[]);
- assert.equal(Number((await read(A.subLoop,loopAbi,'pendingIntent'))[2]??1),0,'the intent is still pending');
  await call(keeper,'keeper settles the queue',vault.address,abi,'pokeSettle',[]);
  // owner, shares, collateralOwed, debtShare, synthShare, repaid, collateralSettled, sharesBurned, active
  const r=await read(vault.address,abi,'redemptions',[id]);
@@ -296,7 +359,7 @@ async function smoke(file){
 async function committee(file){
  const {artifact}=await import('./native-artifacts.mjs');
  const {COMMITTEE}=await import('./launch-manifest.mjs');
- const m=JSON.parse(readFileSync(file,'utf8')),vault=m.vaults.find(x=>x.address),A=m.addresses;
+ const m=JSON.parse(readFileSync(file,'utf8')),vault=pickVault(m),A=m.addresses;
  assert.equal(m.committee.toLowerCase(),COMMITTEE.toLowerCase(),'the manifest names another committee');
  await send('dev_setBlockBuildMode',['Manual']);
  const members=(await api.query.technicalCommittee.members()).length,majority=Math.ceil(members/2);
@@ -337,11 +400,17 @@ try{
  assert.equal(Number(await send('eth_chainId',[])),222222);
  if(cmd==='prepare'){
   await send('dev_setBlockBuildMode',['Instant']);
+  // a fresh fork drops the first block's heavy signed tx (ExhaustsResources): one empty block first
+  await newBlocks();
   // mainnet's deployer is whitelisted by its own earlier decision; the dev key gets the same entry here
   await send('dev_setStorage',[[[api.query.evmAccounts.contractDeployer.key(deployer.address),'0x']]]);
   await fund(deployer.address,[[0,1000n*10n**12n],[WETH,10n**18n]]);
   await fund(keeper.address,[[0,1000n*10n**12n],[WETH,10n**18n]]);
-  await fund(user.address,[[0,1000n*10n**12n],[WETH,10n**18n],...launchVaults(process.env.JUICER_LAUNCH_VAULTS).map(p=>[p.assetId,SMOKE[p.assetId].amount*5n])]);
+  const vaults=[];
+  for(const p of launchVaults(process.env.JUICER_LAUNCH_VAULTS))vaults.push({...p,share:(await api.query.stableswap.pools(p.assetId)).isSome});
+  await fund(user.address,[[0,1000n*10n**12n],[WETH,10n**18n],...vaults.filter(p=>!p.share).map(p=>[p.assetId,SMOKE[p.assetId].amount*5n])]);
+  report.shares=[];
+  for(const p of vaults.filter(p=>p.share)){report.shares.push(await poolShare(user,p.assetId,SMOKE[p.assetId].amount));save();}
   report.fork={block:await head(),hash:(await api.rpc.chain.getBlockHash()).toHex(),runtime:(await api.rpc.state.getRuntimeVersion()).specVersion.toNumber()};
   report.fixtures={deployer:deployer.address,keeper:keeper.address,user:user.address,note:'storage-funded public dev keys; deployer whitelisted as on mainnet'};save();
   console.log('PREPARED',JSON.stringify(report.fixtures),'fork',JSON.stringify(report.fork));

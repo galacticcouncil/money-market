@@ -8,7 +8,7 @@ import {LARK4_IDENTITY as L4} from './lark4-identity.mjs';
 const SIGNERS={markets:'//Alice//propeller-20261005-arb',pools:'//Alice//propeller-20261007-pools',replay:'//Alice//propeller-20261007-replay'};
 // the next version's parameters, as the mainnet proposal sets them (next-governance.ts)
 export const NEXT_PARAMS={harvestThreshold:2n*10n**14n,reserve:1000n*10n**18n,
- band:{relever:6500,target:7500,delever:8300},admissionMaxDeficitBps:250,exitHeadroom:{enabled:true,gapBps:0},
+ band:{relever:7500,target:7800,delever:9000},admissionMaxDeficitBps:250,exitHeadroom:{enabled:true,gapBps:200},
  revenue:{protocolFeeBps:6900,mainDiscountBps:4000,loopDiscountBps:9000},
  primePoolFeePpm:100};
 // the loop keeps each band relative to the collateral's live max LTV, as bandGaps in next-governance.ts
@@ -111,6 +111,36 @@ PROFILES.lark0eth={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lar
  depositor:{...PROFILES.lark0.depositor,usd:{ETH:100000},caps:{ETH:100n*10n**18n}},
  stack:{keeperRpcUrls:['https://node0.lark.hydration.cloud','https://0.lark.hydration.cloud'],
   keeperEnv:PROFILES.lark0.stack.keeperEnv,bots:PROFILES.lark0.stack.bots}};
+// lark 0 reforked 26 nov from mainnet, which has run jETH since 6 nov: launch-deploy.mjs adopts mainnet's
+// launch manifest (the fork carries that deployment) and adds jBTC, then jBTC's own referendum, with only
+// lark-only steps around them
+PROFILES.lark0btc={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lark0-20261126',launch:true,
+ // reforked 27 nov 11:4x UTC from mainnet #17,500,106 (0x962dc3e1…332e), runtime 458; contracts built from 7ad5ba2
+ genesis:'0x904fd5d4572735385e747bddc03f6b5f56bd5deb50a389dac6a3f6c004bd6b24',commit:'7ad5ba234191fcade6bdada7beb36147027076c9',
+ rpc:'https://node0.lark.hydration.cloud',ws:'wss://node0.lark.hydration.cloud',
+ names:{...PROFILES.lark0.names,vaults:{TBTC:PROFILES.lark0.names.vaults.TBTC}},collateral:{TBTC:TOKENS.TBTC},
+ // pool 143's fee is mainnet's already; the referendum leaves it
+ primePool:{...PROFILES.lark0.primePool,feePpm:null},
+ // the user's fill (27 nov): the depositors take jBTC to its cap over 10 h
+ depositor:{...PROFILES.lark0.depositor,usd:{TBTC:100000},caps:{TBTC:222n*10n**16n},fill:true},
+ // mainnet's keeper build and entry limit: the fork carries mainnet's pools and prices
+ images:{keeper:'galacticcouncil/juicer-keeper',bots:'galacticcouncil/juicer-lark-bots'},
+ // no arbitrageur on a fork: the loop's entries left PRIME 41 bps rich, past the keepers' 40.
+ // the arb sells it back to 35 bps (lark-launch-arb.mjs), so entries pay 37-38
+ stack:{keeperRpcUrls:['https://node0.lark.hydration.cloud','https://0.lark.hydration.cloud'],manifestConfig:'juicer-lark0-20261126-manifest-v2',
+  keeperEnv:{...PROFILES.lark0.stack.keeperEnv,ENTRY_MAX_COST_BPS:'40'},
+  bots:{markets:{BOT_INTERVAL_MS:'5000',PEG_SELL_PROFIT_BPS:'35',PEG_BUY_PROFIT_BPS:'4'}}}};
+// lark 0 reset 14 dec from mainnet, which carries jETH live and jBTC deployed: the release proposal (the loop and vault
+// upgrades, the 78/75/90 band with an 88% exit cap, the jETH cover, the jBTC launch) through its real governance, with only
+// lark-only steps around it. both vaults, mainnet's keeper build and entry limit, the arb at 35/4 on treasury PRIME
+PROFILES.lark0rel={...PROFILES.next,chainName:'Lark 0 Hydration',deployment:'lark0-20261214',launch:true,
+ // reset ~11:20 UTC 14 dec to mainnet finalized #18,134,021 (0x0456dc62…565f), runtime 465; contracts built from f8bfdd6
+ genesis:'0x781592e5a5fb24aa0662137f3675d78f6d214580c751f1ec02d0816ed0288269',commit:'f8bfdd6ef989aa308fd1a6652d98ffe5dc592726',
+ rpc:'https://node0.lark.hydration.cloud',ws:'wss://node0.lark.hydration.cloud',
+ names:PROFILES.lark0.names,collateral:{ETH:GIGAETH,TBTC:TOKENS.TBTC},
+ primePool:{...PROFILES.lark0.primePool,feePpm:null},
+ images:PROFILES.lark0btc.images,
+ stack:{keeperRpcUrls:PROFILES.lark0btc.stack.keeperRpcUrls,keeperEnv:PROFILES.lark0btc.stack.keeperEnv,bots:PROFILES.lark0btc.stack.bots}};
 // the least PRIME lane cap (bps) inside a profit-seeking arb's band: the pool rests up to its fee
 // plus the arb's profit off the oracle, the loop pays the fee again, and a bp each goes to its own
 // impact and an unmatched intent's solver haircut

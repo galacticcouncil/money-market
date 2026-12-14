@@ -1,4 +1,5 @@
 import JuicerLean.FixedPoint.PublicReachability
+import JuicerLean.FixedPoint.LoopConfig
 
 set_option maxRecDepth 6000
 set_option maxHeartbeats 1000000
@@ -289,9 +290,23 @@ theorem raw_rebalance_band (s t : State) (caller a b n v : Nat)
     · obtain ⟨h1, h2⟩ := rebalanceTail_delever c t v h sold
       exact ⟨by rw [← hltv, ← hband]; exact h1, h2⟩
 
+-- a state no worse than what the headroom gate admitted is quiet on the delever side: the `high`
+-- premise of `rebalanceTail_quiet`, for every band the setter accepts and every exit gap
+theorem headroom_exit_no_delever (s : State) (gap cap debt8 value8 supplied leaving : Nat)
+    (hcap : LoopConfig.exitCap 7500 (s.band.gap, s.band.relever, s.band.delever) true gap = some cap)
+    (hfit : LoopConfig.headroomFits cap debt8 value8 supplied leaving = true)
+    (hv : value8 * (supplied - leaving) / supplied ≤ coll8 s) (hd : s.debt / 10^10 ≤ debt8) :
+    rebalanceLtv s ≤ targetLtv s + s.band.delever := by
+  have h1 := LoopConfig.headroomFits_ltv hfit hv hd
+  have h2 := LoopConfig.exitCap_le_point hcap
+  unfold rebalanceLtv targetLtv
+  dsimp only at h2
+  omega
+
+-- the launch band's gaps under an 80% max LTV: target 78%, relever 75%, delever 90%
 theorem launch_config_accepted (s : State) :
-    (∃ t v, rawRunCall s ⟨31, 0, 0, 1000, 800⟩ = .ok (t, v)) ∧
+    (∃ t v, rawRunCall s ⟨31, 0, 200, 300, 1200⟩ = .ok (t, v)) ∧
       (∃ t v, rawRunCall s ⟨32, 0, 0, 0, 250⟩ = .ok (t, v)) :=
-  ⟨(setBand_accepts s 0 0 1000 800).2 (.inr (by decide)), (setAdmission_accepts s 0 0 0 250).2 (by decide)⟩
+  ⟨(setBand_accepts s 0 200 300 1200).2 (.inr (by decide)), (setAdmission_accepts s 0 0 0 250).2 (by decide)⟩
 
 end Juicer.PublicCalls

@@ -11,13 +11,14 @@ export const NEXT = {
   // keeper-quote tolerance beside the solver's 1 bp haircut
   intentDriftBps: 2,
   reserveHollar: "1000",
-  // LTV bps on every vault: relever below, borrow to, delever above
-  band: { relever: 6500, target: 7500, delever: 8300 },
+  // LTV bps on every vault: relever below, borrow to, delever above. under an 80% max LTV the gaps are 200/300/1200;
+  // the delever point may pass the liquidation threshold, the synthetic floor holds Main's HF
+  band: { relever: 7500, target: 7800, delever: 9000 },
   // deposits close above this source deficit; levering a deposit to the target costs ~50 bps,
   // the contract default, so at 50 the loop's own entry cost closes them (lark 0, 22 oct: 6.5 h)
   admissionMaxDeficitBps: 250,
-  // exits settle from each vault's LTV headroom without selling the loop, up to the max LTV
-  exitHeadroom: { enabled: true, gapBps: 0 },
+  // exits settle from each vault's LTV headroom without selling the loop, up to the band's delever point less the gap: 88%
+  exitHeadroom: { enabled: true, gapBps: 200 },
   // PRIME/HOLLAR stableswap fee at launch, Permill: 1 bp, from 4
   primePoolFeePpm: 100,
   // ~80% of treasury income in collateral: juicenomics at $450k, 21 Oct (81.4% closed form,
@@ -80,9 +81,9 @@ export type Expected = {
   band?: Band; revenue?: Revenue; admissionMaxDeficitBps?: number; exitHeadroom?: ExitHeadroom;
 };
 
-const showHeadroom = (h: ExitHeadroom) => h.enabled ? `on, ${h.gapBps} bps under max LTV` : "off";
+const showHeadroom = (h: ExitHeadroom) => h.enabled ? `on, ${h.gapBps} bps under the delever point` : "off";
 
-/// "off", "on" or "on,500": headroom exits and their gap under max LTV in bps
+/// "off", "on" or "on,500": headroom exits and their gap under the band's delever point in bps
 export function parseExitHeadroom(text: string): ExitHeadroom {
   const [mode, gap, ...rest] = text.split(",").map(s => s.trim());
   if (rest.length || (mode !== "on" && mode !== "off") || (mode === "off" && gap !== undefined)) {

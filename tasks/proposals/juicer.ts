@@ -128,14 +128,23 @@ const ROLE = {
   VAULT: "VAULT_ROLE",
 };
 
-// the deployer-only deploy's manifest (scripts/juicer/launch-deploy.mjs) as defaults; set variables win
+// the deployer-only deploy's manifest (scripts/juicer/launch-deploy.mjs) as defaults; set variables win.
+// JUICER_PROPOSE_VAULTS (manifest keys, e.g. TBTC) narrows the referendum to the vaults a later run added
 function manifestEnv(m: any): Record<string, string> {
-  const a = m.addresses, vaults = m.vaults.filter((x: any) => x.address);
+  const pick = (process.env.JUICER_PROPOSE_VAULTS || "").split(",").map((k) => k.trim()).filter(Boolean);
+  const deployed = m.vaults.filter((x: any) => x.address);
+  for (const k of pick) if (!deployed.some((x: any) => x.key === k)) throw new Error(`JUICER_PROPOSE_VAULTS: the manifest has no deployed vault ${k}`);
+  const a = m.addresses, vaults = pick.length ? deployed.filter((x: any) => pick.includes(x.key)) : deployed;
+  // each share's asset id as the manifest pins it, only when every vault proposed has one: a gap would shift the rest
+  const shareIds = vaults.every((x: any) => x.shareAssetId) ? { JUICER_SHARE_ASSET_IDS: vaults.map((x: any) => x.shareAssetId).join(",") } : {};
   return {
+    ...shareIds,
     JUICER_SYNTH: a.synth, JUICER_SUBLOOP: a.subLoop, JUICER_HARVESTER: a.harvester, JUICER_VAULTS: vaults.map((x: any) => x.address).join(","),
     JUICER_MAIN_DEBTS: vaults.map((x: any) => x.mainDebt).join(","), JUICER_SWAPPER: a.adapter, JUICER_FEE_CONTROLLER: a.fees,
     JUICER_EXECUTION_CONTROLLER: a.controller, JUICER_DISCOUNT_CONTROLLER: a.discount,
     JUICER_GUARDIAN: m.committee, JUICER_ROUNDING_RESERVES: JSON.stringify(vaults.map((x: any) => x.rounding)),
+    // an implementation swap (JUICER_UPGRADE_IMPL) covers every deployed vault, not only the ones proposed
+    JUICER_UPGRADE_VAULTS: deployed.map((x: any) => x.address).join(","),
   };
 }
 
@@ -311,6 +320,134 @@ task(
       slippageBps: buySlippageBps, pinned: process.env.JUICER_TREASURY_BUY_MAX_IN !== undefined, marginBps: buyMarginBps, short: short.toString(), route });
     sub(`treasury buys ${amountOut} of asset ${id} for at most ${maxIn} of asset ${buyFrom} (quote ${quote}${process.env.JUICER_TREASURY_BUY_MAX_IN === undefined ? ` + ${buySlippageBps} bps` : ", bound pinned"})`,
       hydrationTx.dispatcher.dispatchAsTreasury(hydrationTx.router.buy(buyFrom, id, amountOut.toString(), maxIn.toString(), route)));
+  }
+
+  // the band and exit headroom every vault runs: the vaults the launch opens get them in "next", the live ones in "bands"
+  const band = process.env.JUICER_REBALANCE_BAND ? parseBand(process.env.JUICER_REBALANCE_BAND) : NEXT.band;
+  const exitHeadroom = process.env.JUICER_EXIT_HEADROOM !== undefined ? parseExitHeadroom(process.env.JUICER_EXIT_HEADROOM) : NEXT.exitHeadroom;
+
+  // ═════ upgrade: JUICER_UPGRADE_SUBLOOP_IMPL behind the loop, then JUICER_UPGRADE_IMPL behind every JUICER_UPGRADE_VAULTS proxy, first ═════
+  // upgradeTo, never upgradeToAndCall(impl, 0x): OpenZeppelin 4.9 delegatecalls even empty data, neither the loop nor the
+  // vault has a fallback, and the dispatcher reports that revert only as an event
+  step = "upgrade";
+  const IMPL_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
+  const uupsI = iface(["function upgradeTo(address)", "function upgradeToAndCall(address,bytes) payable", "function proxiableUUID() view returns (bytes32)",
+    "function compoundLogic() view returns (address)", "function logic() view returns (address)", "function UPGRADER_ROLE() view returns (bytes32)",
+    "function hasRole(bytes32,address) view returns (bool)"]);
+  const uups = (address: string) => new hre.ethers.Contract(address, uupsI, hre.ethers.provider);
+  const addressEnv = (name: string) => process.env[name] ? utils.getAddress(process.env[name]) : undefined;
+  // the reviewed build, outside its immutables (the implementation's own address and the logic it delegates to)
+  const reviewed = async (address: string, what: string, artifactEnv: string, required: boolean) => {
+    const code = (await hre.ethers.provider.getCode(address)).slice(2).toLowerCase();
+    if (!code) throw new Error(`${what} ${address} has no code`);
+    if (!process.env[artifactEnv]) {
+      if (required) throw new Error(`${what} is only the reviewed build: set ${artifactEnv}`);
+      return;
+    }
+    const a = JSON.parse(readFileSync(process.env[artifactEnv], "utf8"));
+    let live = code, want = a.deployedBytecode.object.replace(/^0x/, "").toLowerCase();
+    for (const refs of Object.values(a.deployedBytecode.immutableReferences ?? {}) as any[]) for (const { start, length } of refs) {
+      const mask = (s: string) => s.slice(0, start * 2) + "0".repeat(length * 2) + s.slice((start + length) * 2);
+      live = mask(live); want = mask(want);
+    }
+    if (live !== want) throw new Error(`${what} ${address} is not the build in ${artifactEnv}`);
+  };
+  const uupsImpl = async (address: string, what: string) => {
+    if ((await uups(address).proxiableUUID()) !== IMPL_SLOT) throw new Error(`${what} ${address} is not a UUPS implementation`);
+  };
+  // substrate storage: a fork's eth_getStorageAt answers zeros
+  const implOf = async (proxy: string) => utils.getAddress(utils.hexDataSlice((await api.query.evm.accountStorages(proxy, IMPL_SLOT)).toHex(), 12));
+  const upgradeTo = async (proxy: string, impl: string, label: string) => {
+    const c = uups(proxy);
+    if (!(await c.hasRole(await c.UPGRADER_ROLE(), admin))) throw new Error(`governance cannot upgrade ${proxy}`);
+    const data = uupsI.encodeFunctionData("upgradeTo", [impl]);
+    await hre.ethers.provider.call({ from: admin, to: proxy, data, gasLimit: 500_000 });
+    const andCall = await hre.ethers.provider.call({ from: admin, to: proxy, data: uupsI.encodeFunctionData("upgradeToAndCall", [impl, "0x"]), gasLimit: 500_000 })
+      .then(() => true, () => false);
+    if (andCall) throw new Error(`upgradeToAndCall(${impl}, 0x) unexpectedly succeeds on ${proxy}`);
+    evm(label, proxy, data);
+  };
+  const subLoopImpl = addressEnv("JUICER_UPGRADE_SUBLOOP_IMPL"), upgradeImpl = addressEnv("JUICER_UPGRADE_IMPL");
+  const upgrade: any = subLoopImpl || upgradeImpl ? { impl: upgradeImpl, vaults: [] as { address: string; previousImpl: string; planned: boolean }[] } : undefined;
+  if (subLoopImpl) {
+    // first, so the bands and the launch's loop calls land on it
+    await reviewed(subLoopImpl, "JUICER_UPGRADE_SUBLOOP_IMPL", "JUICER_UPGRADE_SUBLOOP_ARTIFACT", true);
+    await uupsImpl(subLoopImpl, "JUICER_UPGRADE_SUBLOOP_IMPL");
+    // the loop keeps its SubLoopLogic, which holds the storage layout and the delegated half
+    const logic = utils.getAddress(await uups(subLoop).logic());
+    if (!same(await uups(subLoopImpl).logic(), logic)) throw new Error(`${subLoopImpl} delegates to another SubLoopLogic than the loop's ${logic}`);
+    const previousImpl = await implOf(subLoop), planned = !same(previousImpl, subLoopImpl);
+    upgrade.subLoop = { address: utils.getAddress(subLoop), previousImpl, impl: subLoopImpl, logic, planned };
+    if (planned) await upgradeTo(subLoop, subLoopImpl, `subLoop ${subLoop}.upgradeTo(${subLoopImpl}), from ${previousImpl}`);
+  }
+  if (upgradeImpl) {
+    await reviewed(upgradeImpl, "JUICER_UPGRADE_IMPL", "JUICER_UPGRADE_ARTIFACT", false);
+    await uupsImpl(upgradeImpl, "JUICER_UPGRADE_IMPL");
+    // another CompoundLogic only when named, and then only the reviewed build
+    const compoundLogic = addressEnv("JUICER_UPGRADE_COMPOUND_LOGIC"), bound = utils.getAddress(await uups(upgradeImpl).compoundLogic());
+    if (compoundLogic) {
+      if (!same(bound, compoundLogic)) throw new Error(`${upgradeImpl} delegates to ${bound}, not JUICER_UPGRADE_COMPOUND_LOGIC ${compoundLogic}`);
+      await reviewed(compoundLogic, "JUICER_UPGRADE_COMPOUND_LOGIC", "JUICER_UPGRADE_COMPOUND_LOGIC_ARTIFACT", true);
+      upgrade.compoundLogic = compoundLogic;
+    }
+    for (const proxy of list(process.env.JUICER_UPGRADE_VAULTS || vaults.join(","))) {
+      const previousImpl = await implOf(proxy);
+      const planned = !same(previousImpl, upgradeImpl);
+      upgrade.vaults.push({ address: utils.getAddress(proxy), previousImpl, planned });
+      if (!planned) continue;
+      if (!compoundLogic && !same(bound, await uups(proxy).compoundLogic())) {
+        throw new Error(`${upgradeImpl} delegates to another CompoundLogic than ${proxy}: name it in JUICER_UPGRADE_COMPOUND_LOGIC`);
+      }
+      await upgradeTo(proxy, upgradeImpl, `vault ${proxy}.upgradeTo(${upgradeImpl}), from ${previousImpl}`);
+    }
+  }
+
+  // ═════ bands: the band and exit headroom on the live vaults, every JUICER_BAND_VAULTS (default JUICER_UPGRADE_VAULTS) the launch does not open ═════
+  // the loop's setters refuse a vault it has not registered; one still unregistered gets its band with its own launch
+  step = "bands";
+  const bandVaults: string[] = [];
+  for (const address of list(process.env.JUICER_BAND_VAULTS ?? process.env.JUICER_UPGRADE_VAULTS)) {
+    if (vaults.some((x) => same(x, address))) continue;
+    if (await loopC.hasRole(VAULT, address)) bandVaults.push(utils.getAddress(address));
+    else if (process.env.JUICER_BAND_VAULTS) throw new Error(`JUICER_BAND_VAULTS: the loop has not registered ${address}`);
+  }
+  if (bandVaults.length) {
+    const calls = nextCalls(await readNextState(hre.ethers.provider, { subLoop, vaults: bandVaults, keepers: [] }), { band, exitHeadroom });
+    // the live loop answers for itself only when this proposal does not replace it: a refused call would show only as an event
+    if (!upgrade?.subLoop?.planned) for (const c of calls) await hre.ethers.provider.call({ from: admin, to: c.to, data: c.data, gasLimit: 500_000 });
+    plan(calls);
+  }
+
+  // ═════ cover: JUICER_COVER=on repays loop HOLLAR debt on its behalf with treasury HOLLAR until its equity clears the harvest gate ═════
+  // a repay raises equity and HF only: principal, freed cash and an in-flight intent's balances stay as they are.
+  // the gate is principal + pending unwinds + the execution-cost reserve + the threshold share of principal; the cover is its gap
+  // plus JUICER_COVER_DRIFT_BPS of the loop's collateral for oracle drift before enactment, in whole HOLLAR
+  step = "cover";
+  let cover: any;
+  if (process.env.JUICER_COVER === "on") {
+    const WAD = 10n ** 18n, driftBps = BigInt(envNumber("JUICER_COVER_DRIFT_BPS", 5));
+    const gate = await at(subLoop, ["function principalEquity() view returns (uint256)", "function unwindTargetEquity() view returns (uint256)",
+      "function executionCostReserve() view returns (uint256)", "function harvestThreshold() view returns (uint256)", "function totalEquity() view returns (uint256)"]);
+    const [principal, unwind, costReserve, thresholdWad, equity8] = (await Promise.all([gate.principalEquity(), gate.unwindTargetEquity(),
+      gate.executionCostReserve(), gate.harvestThreshold(), gate.totalEquity()])).map((x: any) => BigInt(x.toString()));
+    const account = await at(pool.address, ["function getUserAccountData(address) view returns (uint256,uint256,uint256,uint256,uint256,uint256)"]);
+    const [coll8, debt8] = (await account.getUserAccountData(subLoop)).map((x: any) => BigInt(x.toString()));
+    // HOLLAR's fixed $1 oracle: 8dp base units are HOLLAR / 1e10
+    if (BigInt((await oracle.getAssetPrice(hollar)).toString()) !== 10n ** 8n) throw new Error("the cover assumes HOLLAR at $1");
+    const threshold = (principal * thresholdWad + WAD - 1n) / WAD, need = principal + unwind + costReserve + threshold, equity = equity8 * 10n ** 10n;
+    const gap = need > equity ? need - equity : 0n, drift = coll8 * 10n ** 10n * driftBps / 10_000n;
+    const amount = gap === 0n ? 0n : (gap + drift + WAD - 1n) / WAD * WAD;
+    cover = { principal, unwind, costReserve, threshold, need, equity, gap, driftBps, collateral8: coll8, debt8, drift, amount };
+    console.log(`  cover      : gate ${need} vs equity ${equity}: gap ${gap} + drift ${drift} (${driftBps} bps of collateral) → ${amount}`);
+    if (amount !== 0n) {
+      if (amount * 2n > debt8 * 10n ** 10n) throw new Error(`a ${amount} cover is not a small repay of the loop's ${debt8} debt`);
+      if ((await treasuryHas(ROUTE_HOLLAR)) < amount) throw new Error(`the treasury holds less than the ${amount} HOLLAR cover`);
+      fromTreasury(`governance ${admin} for the loop cover`, govAccount, ROUTE_HOLLAR, amount);
+      spent.set(ROUTE_HOLLAR, (spent.get(ROUTE_HOLLAR) ?? 0n) + amount);
+      evm(`HOLLAR.approve(pool, ${amount})`, hollar, tokenI.encodeFunctionData("approve", [pool.address, amount]));
+      evm(`pool.repay(HOLLAR, ${amount}, variable, on behalf of the loop ${subLoop})`, pool.address,
+        iface(["function repay(address,uint256,uint256,address) returns (uint256)"]).encodeFunctionData("repay", [hollar, amount, 2, subLoop]));
+    }
   }
 
   // ═════ chain: PRIME pool fee, compound routes, the synthetic listed and configured, the share assets ═════
@@ -542,9 +679,9 @@ the discount reading the wrong token: regenerate (this check refuses) and redepl
     harvestThreshold: process.env.JUICER_HARVEST_THRESHOLD || NEXT.harvestThreshold,
     intentTtl: envNumber("JUICER_INTENT_TTL", NEXT.intentTtl),
     intentDriftBps: envNumber("JUICER_INTENT_DRIFT_BPS", NEXT.intentDriftBps),
-    band: process.env.JUICER_REBALANCE_BAND ? parseBand(process.env.JUICER_REBALANCE_BAND) : NEXT.band,
+    band,
     admissionMaxDeficitBps: envNumber("JUICER_ADMISSION_MAX_DEFICIT_BPS", NEXT.admissionMaxDeficitBps),
-    exitHeadroom: process.env.JUICER_EXIT_HEADROOM !== undefined ? parseExitHeadroom(process.env.JUICER_EXIT_HEADROOM) : NEXT.exitHeadroom,
+    exitHeadroom,
     revenue: {
       protocolFeeBps: envNumber("JUICER_PROTOCOL_FEE_BPS", NEXT.revenue.protocolFeeBps),
       mainDiscountBps: envNumber("JUICER_DISCOUNT_BPS", NEXT.revenue.mainDiscountBps),
@@ -611,7 +748,7 @@ the discount reading the wrong token: regenerate (this check refuses) and redepl
   const writePlan = (proposal: any, batches: any[]) => {
     if (!process.env.JUICER_PLAN_OUT) return;
     writeFileSync(process.env.JUICER_PLAN_OUT, JSON.stringify({
-      proposal, batches, policy, discount, keepers, governance: admin, treasuryBuys,
+      proposal, batches, policy, discount, keepers, governance: admin, treasuryBuys, ...(upgrade ? { impl: upgrade.impl, upgrade } : {}), ...(cover ? { cover } : {}),
       values: {
         slippagePpm: ROUTE_SLIPPAGE_PPM, primePoolFeePpm: ROUTE_POOL_FEE_PPM, withdrawalDelay, synthAssetId: SYNTH_ASSET_ID,
         harvestThreshold: expected.harvestThreshold.toString(), intentTtl: expected.intentTtl, intentDriftBps: expected.intentDriftBps,
