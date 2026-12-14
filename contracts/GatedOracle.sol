@@ -15,6 +15,11 @@ import {AggregatorV3Interface} from "./dependencies/chainlink/AggregatorV3Interf
 /// to that moment). `thresholdAdmin`
 /// can retune `maxDiffBps` without a full governance cycle and nothing else.
 contract GatedOracle is CheckedOracle, IGatedOracle {
+    /// @notice How far ahead of the block a source round may be dated. DIA stamps its rounds a few
+    /// seconds into the future; a round dated further out is refused, since as the cursor it
+    /// would make every honest round until then look stale.
+    uint256 public constant MAX_SOURCE_LEAD = 60;
+
     address public override source;
     uint256 public override sourceUpdatedAt;
     address public override thresholdAdmin;
@@ -83,7 +88,7 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
         if (!live) return (false, price, updatedAt, 0);
 
         bool fresh = updatedAt > sourceUpdatedAt &&
-            updatedAt <= block.timestamp &&
+            updatedAt <= block.timestamp + MAX_SOURCE_LEAD &&
             updatedAt != voidedSourceAt;
         if (!checked()) return (fresh, price, updatedAt, 0);
 
@@ -151,7 +156,7 @@ contract GatedOracle is CheckedOracle, IGatedOracle {
     }
 
     function _validateRound(int256 price, uint256 updatedAt) private view {
-        if (updatedAt > block.timestamp)
+        if (updatedAt > block.timestamp + MAX_SOURCE_LEAD)
             revert FutureSourceRound(updatedAt, block.timestamp);
         _requireInBand(price);
     }

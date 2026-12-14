@@ -8,8 +8,11 @@ has to agree with Hydration's own market before it is stored.
 - Deployment reads one DIA round and checks its timestamp and price against the configured
   band before publishing round 1. With checking disabled, the timestamp check still applies.
 - `poke()` (permissionless) copies the DIA adapter's latest round if it is newer than the
-  last one copied, not in the future, and within `maxDiffBps` of the check feed.
-  Otherwise it reverts and the last accepted price stays.
+  last one copied, dated at most `MAX_SOURCE_LEAD` (60 s) ahead of the block, and within
+  `maxDiffBps` of the check feed. Otherwise it reverts and the last accepted price stays.
+  DIA stamps rounds up to ~15 s ahead of the block that carries them (92 % of 1,352 rounds,
+  9–14 Dec; its new receiver `0x944b` the same), so they're taken at once; a round dated further
+  out is refused, since as the cursor it would make every honest round until then look stale.
 - The check feed only vetoes. Every stored price is a DIA price (or an owner push), so a
   pool EMA can never author or drag the reported price, unlike `ClampedOracle`.
 - Fail-closed like `CheckedOracle`: no usable check price (including one that rescales to 0),
@@ -28,14 +31,15 @@ has to agree with Hydration's own market before it is stored.
   `EmergencyAdminAccount`, via `dispatcher.dispatchAsEmergencyAdmin`, TC majority): may
   set `maxDiffBps` (0–10000) and nothing else, so a band can be retuned without a
   referendum.
-- No staleness cutoff: a round older than the last one copied (or future-dated) is
+- No staleness cutoff: a round older than the last one copied (or dated more than 60 s ahead) is
   refused, but the stored price is served however old it is. A read-time max-age would
   revert or zero the price, and with no AaveOracle fallback that blocks borrows,
   withdrawals and liquidations on the asset and the 10044 peg (`MissingTargetPegOracle`).
 - USDT-quoted checks are `GatedQuoteAdapter`s: EMA × the gated USDT/USD, answering 0 (check
-  unavailable) while the USDT gate holds a newer round it would accept, or a newer one still dated
-  in the future. A dependent gate can't be poked against a quote about to move, whoever pokes it
-  and in whatever order; a newer quote round refused as out of band doesn't block dependents.
+  unavailable) while the USDT gate holds a newer round it would accept (one dated up to 60 s ahead
+  included). A dependent gate can't be poked against a quote about to move, whoever pokes it and in
+  whatever order; a newer quote round the USDT gate refuses (out of band, or dated further ahead)
+  doesn't block dependents, so a far-future USDT print can't freeze them.
 - Reads are a plain storage load, so a keeper has to poke: `scripts/gated-oracle-keeper/`
   (`PRIVATE_KEY`, `RPC`, `ORACLES`; Dockerfile included). It refuses to start without a valid,
   non-empty `ORACLES`, bounds every receipt wait and replaces a stuck transaction at its nonce, and

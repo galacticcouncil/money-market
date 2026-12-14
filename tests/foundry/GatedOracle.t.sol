@@ -107,7 +107,8 @@ contract GatedOracleTest is Test {
     }
 
     function testConstructorRejectsFutureSeedWithOrWithoutCheck() public {
-        uint256 future = block.timestamp + 1;
+        uint256 lead = oracle.MAX_SOURCE_LEAD();
+        uint256 future = block.timestamp + lead + 1;
         src.set(P, future);
         bytes memory err = abi.encodeWithSelector(
             IGatedOracle.FutureSourceRound.selector, future, block.timestamp
@@ -116,6 +117,9 @@ contract GatedOracleTest is Test {
         _deploy(address(check), BAND);
         vm.expectRevert(err);
         _deploy(address(0), BAND);
+
+        src.set(P, block.timestamp + lead);
+        assertEq(_deploy(address(check), BAND).sourceUpdatedAt(), block.timestamp + lead);
     }
 
     function testAssetCheckUsesAcceptedUsdtUsdDuringDepeg() public {
@@ -187,14 +191,30 @@ contract GatedOracleTest is Test {
         oracle.poke();
     }
 
-    function testFutureRoundRejected() public {
-        uint256 future = block.timestamp + 1;
+    function testRoundDatedBeyondTheLeadRejected() public {
+        uint256 future = block.timestamp + oracle.MAX_SOURCE_LEAD() + 1;
         src.set(_bps(P, 100), future);
+        (bool ok, , , ) = oracle.previewPoke();
+        assertFalse(ok);
         vm.expectRevert(
             abi.encodeWithSelector(IGatedOracle.FutureSourceRound.selector, future, block.timestamp)
         );
         oracle.poke();
         assertEq(oracle.latestAnswer(), P);
+    }
+
+    function testRoundDatedWithinTheLeadAcceptedAtOnce() public {
+        uint256 ahead = block.timestamp + 15; // DIA's rounds run up to ~15 s ahead of the block
+        src.set(_bps(P, 100), ahead);
+        (bool ok, , , ) = oracle.previewPoke();
+        assertTrue(ok);
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 100));
+        assertEq(oracle.sourceUpdatedAt(), ahead);
+
+        src.set(_bps(P, 120), ahead + 30); // the next round, still ahead of the chain
+        oracle.poke();
+        assertEq(oracle.latestAnswer(), _bps(P, 120));
     }
 
     function testFarFutureRoundCannotLockOutHonestRounds() public {

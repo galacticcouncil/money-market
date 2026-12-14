@@ -62,21 +62,31 @@ contract GatedQuoteAdapterTest is Test {
         assertEq(eth.latestAnswer(), 2_098e8);
     }
 
-    function testAFutureDatedQuoteRoundBlocksDependents() public {
-        uint256 future = block.timestamp + 30;
-        usdtSource.set(1.02e8, future); // in band, dated ahead of the chain
+    function testAQuoteRoundDatedWithinTheLeadBlocksDependentsUntilPoked() public {
+        uint256 ahead = block.timestamp + 30;
+        usdtSource.set(1.02e8, ahead); // in band, dated ahead of the chain: eligible at once
         (bool ok, , , ) = usdt.previewPoke();
-        assertFalse(ok);
+        assertTrue(ok);
         assertEq(check.latestAnswer(), 0);
 
         ethSource.set(2_098e8, block.timestamp);
         vm.expectRevert(ICheckedOracle.CheckPriceUnavailable.selector);
         eth.poke();
 
-        vm.warp(future);
-        assertEq(check.latestAnswer(), 0); // now eligible: still waiting for the quote
         usdt.poke();
         assertEq(check.latestAnswer(), 2_040e8);
+        eth.poke();
+        assertEq(eth.latestAnswer(), 2_098e8);
+    }
+
+    function testAQuoteRoundDatedBeyondTheLeadDoesNotBlockDependents() public {
+        usdtSource.set(1.02e8, block.timestamp + 1 days);
+        (bool ok, , , ) = usdt.previewPoke();
+        assertFalse(ok);
+        assertEq(check.latestAnswer(), 2_000e8);
+        ethSource.set(2_010e8, block.timestamp);
+        eth.poke();
+        assertEq(eth.latestAnswer(), 2_010e8);
     }
 
     function testARefusedQuoteRoundDoesNotBlockDependents() public {
