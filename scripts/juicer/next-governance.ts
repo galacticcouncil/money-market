@@ -81,9 +81,9 @@ export type Expected = {
   band?: Band; revenue?: Revenue; admissionMaxDeficitBps?: number; exitHeadroom?: ExitHeadroom;
 };
 
-const showHeadroom = (h: ExitHeadroom) => h.enabled ? `on, ${h.gapBps} bps under max LTV` : "off";
+const showHeadroom = (h: ExitHeadroom) => h.enabled ? `on, ${h.gapBps} bps under the delever point` : "off";
 
-/// "off", "on" or "on,500": headroom exits and their gap under max LTV in bps
+/// "off", "on" or "on,500": headroom exits and their gap under the band's delever point in bps
 export function parseExitHeadroom(text: string): ExitHeadroom {
   const [mode, gap, ...rest] = text.split(",").map(s => s.trim());
   if (rest.length || (mode !== "on" && mode !== "off") || (mode === "off" && gap !== undefined)) {
