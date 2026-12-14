@@ -1,6 +1,6 @@
 {
   "baseRevision": "a4a889575bd64664ee6b9a491982b5c33fee348f",
-  "change": "SubLoop's band setter drops the liquidation-threshold check, so the model's band acceptance is exact and the config replay runs on an 80/85 reserve; CompoundLogic caps headroom exits at the band's delever point less the gap, modelled as LoopConfig.exitCap and headroomFits with the no-delever theorem; bytecode pins follow",
+  "change": "SubLoop's band setter drops the liquidation-threshold check, so the model's band acceptance is exact and the config replay runs on an 80/85 reserve; CompoundLogic caps headroom exits at the band's delever point less the gap, modelled as LoopConfig.exitCap and headroomFits with the no-delever theorem; bytecode pins follow; the launch band moves to 200/300/1200 gaps with a 200 bps exit gap (the theorem, the exit-cap example and the even-seed stateful launch settings), and juicer.ts upgrades the loop first and bands the live vaults",
   "formalBaseRevision": "21f5aa7b203d0ae79f44e05c87ed75f8d242a1ef",
   "reviewed": "2026-12-14",
   "files": {
@@ -9,7 +9,7 @@
     "src/SubLoop.sol": "a0490f0fc43a0eb3342e4e7a449ceaf261509a6cecce86c38c76963db0a63420",
     "src/lib/SubLoopLogic.sol": "e6f45b25c940c87f0c12d275fe8c8e34546b027e6a128cdf52e6a16f63889d60",
     "src/lib/CompoundLogic.sol": "f704513ef4479a6c01d1c1a55b9105545142ca69f984134c640b2e9fbbb14f95",
-    "../tasks/proposals/juicer.ts": "96c6c89951f9080341c37754c62b7c6d3632f913c419b4fb0ac69ac53866a386",
+    "../tasks/proposals/juicer.ts": "1fe37bd6d988aaf2cead7ce62e6d84424d4a578c4e63905a65e8ebbcf3dd2476",
     "formal/JuicerLean/FixedPoint/Runtime.lean": "e71258a493dad52869742fcb51abcf8f57f718da5a893857ff13b45f76ed1fe6",
     "formal/ParityVectors.lean": "65828495a2e8d6c30c7d7669acd2878af195b3b61645497016b10165ada96f5f",
     "src/JuicerMainDebt.sol": "cb2f2871c88aa961d3aa58ad428f331fa371d9d9d1dfccbf27bf4aa08b3f0acd",
@@ -52,7 +52,7 @@
     "formal/StatefulReplay.lean": "2cff8264e056249ca7a57357d372771e8bd20d1d1d3f90b0351bb4150ea3a78f",
     "formal/check-stateful.py": "fa8fd596eca16679a164f591b7dd12928c3a852399edb0a59770a99655d47fe0",
     "formal/stateful_coverage.py": "c2dd3312a1acf7ac6cf4ecba4666922ed6c6798f439a3a2502243cc27e946c20",
-    "test/formal/LeanStatefulParity.t.sol": "ba99322dfcae4655052b4c68338ef8cd469276fdef36fb693aeeb4c44a2a2054",
+    "test/formal/LeanStatefulParity.t.sol": "ebab5e925a8b5e27172e28fb9ba263c95ac76601128b234de52e53576687a255",
     "test/PluggableYieldSource.t.sol": "a52b37d3dd511bc876ed5704583b014108c72077956ef58124a8eed43a8fcbb5",
     "test/helpers/RoundingReserveFixture.sol": "d642dce97b5ab5b798471bf2ad81a5037ea4982a9d4583752370ec2bf0c8427b",
     "test/mocks/MockPool.sol": "10349b6ae3f65dd9891b9ce9af70868ae808d62c91580c610ca68f36c20d9f14",
@@ -172,8 +172,8 @@
     "test/AuditPolicyResolution.t.sol": "b1f829c2758869b7d5dfde5f1c5b6beea05e1c0e6095001b1d4dec3809914da9",
     "test/YieldEntryFairness.t.sol": "172b974ac70aecfc8c31fe2b377f17cca44c8919fa6411bca0f5ebde3a06e785",
     "test/helpers/Deficit.sol": "015cb01365af78a474268e582898a2fec5c6165d28aa9dfdf240e05b8d00ec44",
-    "formal/JuicerLean/FixedPoint/PublicConfigProofs.lean": "5df8982aa090a0fc4f3b2f5f418f8c80a2c08df9945ec63fa00f0ff55795e116",
-    "formal/JuicerLean/FixedPoint/LoopConfig.lean": "c79b1b313405fc66ba06c88b9fc5fa847969c6867c8455b45741cff93df29b07",
+    "formal/JuicerLean/FixedPoint/PublicConfigProofs.lean": "d7fe75d3fb732d5928360ce6c77c1ccc2582d0dede124e74c54d4f3b3ffa0469",
+    "formal/JuicerLean/FixedPoint/LoopConfig.lean": "0905d462e14e4cf65fcd0b6c14d773576077ff23371aea2c366ea26f74cefbba",
     "formal/JuicerLean/FixedPoint/Discount.lean": "f8e8291b5e7c66db7c5496659326cb9b33e7e566a58051a874807be1ff48b085",
     "formal/ConfigVectors.lean": "55562a36022838264f74b21ad222752b223b48bd680b47ac70c9239d2c604556",
     "test/formal/LeanConfigParity.t.sol": "5e30802464abbde5c965b3db13b87ebec658f4564bb63ad4541e774a5ce8a325"

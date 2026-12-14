@@ -303,9 +303,10 @@ theorem headroom_exit_no_delever (s : State) (gap cap debt8 value8 supplied leav
   dsimp only at h2
   omega
 
+-- the launch band's gaps under an 80% max LTV: target 78%, relever 75%, delever 90%
 theorem launch_config_accepted (s : State) :
-    (∃ t v, rawRunCall s ⟨31, 0, 0, 1000, 800⟩ = .ok (t, v)) ∧
+    (∃ t v, rawRunCall s ⟨31, 0, 200, 300, 1200⟩ = .ok (t, v)) ∧
       (∃ t v, rawRunCall s ⟨32, 0, 0, 0, 250⟩ = .ok (t, v)) :=
-  ⟨(setBand_accepts s 0 0 1000 800).2 (.inr (by decide)), (setAdmission_accepts s 0 0 0 250).2 (by decide)⟩
+  ⟨(setBand_accepts s 0 200 300 1200).2 (.inr (by decide)), (setAdmission_accepts s 0 0 0 250).2 (by decide)⟩
 
 end Juicer.PublicCalls

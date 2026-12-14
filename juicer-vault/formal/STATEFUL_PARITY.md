@@ -74,7 +74,7 @@ coverage report is `loss-recovery-coverage.json`.
 opcodes 31 and 32 call the source's `setRebalanceBand` and `setAdmissionMaxDeficitBps`. both fixture
 sources apply SubLoop's bounds and its default read-back, and every snapshot ends with the vault's
 band and admission bound. even seeds switch to the launch settings after the opening deposits
-(band 0/1000/800 around the fixture's 7500 max LTV, 250 bps admission); every baseline and market
+(the launch gaps 200/300/1200 around the fixture's 7500 max LTV, 250 bps admission); every baseline and market
 campaign also inserts valid, reset and rejected changes at random points. the coverage gates require
 band changes, resets and rejections, admission changes and rejections, rebalances that move debt or
 loop shares under a non-default band, deposits under a non-default admission bound and, in the

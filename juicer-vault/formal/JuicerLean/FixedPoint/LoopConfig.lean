@@ -126,9 +126,10 @@ theorem exitCap_le_valid {r : Registry} (hr : Valid r) {v maxLtv cap gap : Nat} 
   have := (bandOf_valid r hr v).2.2.2.2
   omega
 
--- launch band 500/1000/800 under an 80% max LTV caps exits at 83%, was 80%; a 78/90 band at 90%,
--- over an 85% liquidation threshold
+-- the launch band 200/300/1200 under an 80% max LTV with a 200 bps gap caps exits at 88%, over an 85%
+-- liquidation threshold; the earlier 500/1000/800 band at 83%, was 80%; a 78/90 band without a gap at 90%
 theorem exitCap_examples :
+    exitCap 8000 (200, 300, 1200) true 200 = some 8800 ∧
     exitCap 8000 (500, 1000, 800) true 0 = some 8300 ∧ exitCap 8000 (200, 1000, 1200) true 0 = some 9000 ∧
       exitCap 8000 (0, 500, 300) true 0 = some 8300 ∧ exitCap 8000 (500, 1000, 800) false 0 = none ∧
       exitCap 8000 (500, 1000, 800) true 8300 = none := by
