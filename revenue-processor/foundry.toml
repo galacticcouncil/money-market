@@ -1,0 +1,10 @@
+# Build settings for the revenue processor and its factory. The contracts call Hydration's runtime
+# through precompiles, so their tests run against the runtime in hydration-node, on the build these
+# settings produce: change them and the gas figures pinned there change too.
+
+[profile.default]
+src = "src"
+out = "out"
+solc_version = "0.8.24"
+evm_version = "shanghai"
+optimizer = false
