@@ -234,11 +234,20 @@ export function assess(risk, s, activity, history = []) {
     risk.maxOpsPerWindow
   )
     flag(4, 'Operation count above window limit')
-  function lost(h, bps) {
-    return (BigInt(h.surplus) - s.surplus) * 10000n > BigInt(bps) * BigInt(h.assets)
+  // An empty vault has no percentage basis. Use the first funded block after
+  // each empty interval, so even the seed block is checked for a real loss.
+  let basis = s.assets
+  let windowLoss = false
+  for (let i = past.length - 1; i >= 0; i--) {
+    const assets = BigInt(past[i].assets)
+    const surplus = BigInt(past[i].surplus)
+    if (assets !== 0n || surplus !== 0n) basis = assets
+    const loss = (surplus - s.surplus) * 10000n
+    if (i === past.length - 1 && loss > BigInt(risk.maxBlockLossBps) * basis)
+      flag(4, 'Block loss above limit')
+    if (loss > BigInt(risk.maxWindowLossBps) * basis) windowLoss = true
   }
-  if (past.length && lost(past.at(-1), risk.maxBlockLossBps)) flag(4, 'Block loss above limit')
-  if (past.some((h) => lost(h, risk.maxWindowLossBps))) flag(4, 'Window loss above limit')
+  if (windowLoss) flag(4, 'Window loss above limit')
   const mask = flags.reduce((n, f) => n | f.mask, 0)
   return { flags, mask, history: [...past, { block: s.block, surplus: s.surplus, assets: s.assets, count }] }
 }

@@ -245,6 +245,27 @@ test('pause masks isolate peg, debt and management risks', () => {
   assert.equal(check({}, [batch, batch]), 4)
 })
 
+test('empty checkpoints use the opening assets for loss limits, including accrual in the seed block', () => {
+  const empty = [28030, 28031].map((block) => ({ block, assets: '0', surplus: '0', count: 0 }))
+  const assets = 311737537746197625435565n
+  const seed = { ...snapshot, block: 28032, assets, surplus: assets - 311737540711737382062289n }
+  const started = assess(risk, seed, [], empty)
+  assert.equal(started.mask, 0)
+  const next = { ...seed, block: 28033, surplus: assets - 311737543677277166745391n }
+  assert.equal(assess(risk, next, [], clone(started.history)).mask, 0)
+  // A real loss on the first funded block must still trip both thresholds.
+  const loss = { ...seed, surplus: -assets * 30n / 10000n }
+  assert.deepEqual(assess(risk, loss, [], empty).flags.map((f) => f.reason), [
+    'Block loss above limit',
+    'Window loss above limit',
+  ])
+  // Later deposits must not dilute the loss measured from the opening balance.
+  const initialLoss = { ...seed, surplus: -assets * 8n / 10000n }
+  const history = assess(risk, initialLoss, [], empty).history
+  const diluted = { ...loss, block: 28033, assets: 10n * assets }
+  assert.ok(assess(risk, diluted, [], history).flags.some((f) => f.reason === 'Window loss above limit'))
+})
+
 test('window loss and churn survive restarts, paid withdrawals leave surplus unchanged', () => {
   const start = clone(assess(risk, snapshot, []).history)
   const next = { ...snapshot, block: 6, assets: 8000n * W, nav: 7000n * W }
