@@ -77,6 +77,32 @@
             <strong id="price">—</strong><small id="apr"></small>
           </div>
         </article>
+        <article class="metrics" id="performance" aria-label="Measured returns" hidden>
+          <div>
+            <p>Pool APY</p>
+            <strong id="poolApy">—</strong><small>Annualized NAV return</small>
+          </div>
+          <div>
+            <p>HODLAR APY</p>
+            <strong id="holderApy">—</strong><small>Current rate compounded</small>
+          </div>
+          <div>
+            <p>APY margin</p>
+            <strong id="yieldMargin">—</strong><small>Pool less HODLAR</small>
+          </div>
+          <div>
+            <p>Net pool gain</p>
+            <strong id="poolGain">—</strong><small id="gainWindow"></small>
+          </div>
+          <details>
+            <summary>How returns are calculated</summary>
+            <p id="returnPeriod"></p>
+            <p>The pool return measures changes in marked NAV after removing deposits and payouts at their
+              on-chain values. Modified Dietz weights each flow by time invested. The APY annualizes that
+              return and can swing sharply over short periods. Margin is the difference in percentage points
+              from the current compounded holder rate.</p>
+          </details>
+        </article>
         <div class="grid">
           <article>
             <div class="row">
@@ -95,7 +121,7 @@
           </article>
           <article class="recommend">
             <div class="row">
-              <h2>Agent proposal</h2>
+              <h2 id="agentTitle">Agent proposal</h2>
               <span id="mode" class="tag">Waiting</span>
             </div>
             <div id="suggestion"></div>

@@ -104,7 +104,7 @@ export function prepare(input, state, time = clock()) {
   return { kind, policy, transaction, decoded: decodeFunctionData({ abi, data }) }
 }
 
-export function board(env, api, preview, deployment) {
+export function board(env, api, preview, deployment, analysis) {
   const time = () => preview?.manager.snapshot.time ?? clock()
   function read(name) {
     if (preview) return preview[name]
@@ -161,7 +161,8 @@ export function board(env, api, preview, deployment) {
             for (const key of ['history', 'queue', 'executions', 'controls']) delete state[key]
           }
         }
-        return res.end(json({ manager, pauser, operations, time: time(), preview: !!preview, deployment }))
+        const insights = analysis ? await analysis.read(manager, pauser) : preview?.insights
+        return res.end(json({ manager, pauser, operations, time: time(), preview: !!preview, deployment, insights }))
       }
       // Stateless encoder only. No signing, mutable configuration or RPC submission endpoint.
       if (

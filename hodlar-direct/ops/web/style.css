@@ -222,6 +222,12 @@ article, dialog {
 .metrics > div + div { border-left: 1px solid var(--line) }
 .metrics strong { display: block; margin-top: 5px; font: 500 22px/1.35 var(--mono); letter-spacing: -.03em }
 .metrics small { font-size: 11px }
+#performance details { grid-column: 1 / -1; margin: 14px 24px 0; font-size: 12px; color: var(--medium) }
+#performance summary { cursor: pointer; color: var(--sky) }
+#performance details p { margin-top: 6px; font-size: 12px; letter-spacing: normal; text-transform: none }
+.positive { color: var(--green) }
+.negative { color: var(--red) }
+#suggestion .allocation-terms { font-size: 12px; color: var(--medium); margin-top: 10px }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px }
 article > .row:first-child, article > h2 { margin-bottom: 14px }
 .line { padding: 12px 0; display: flex; align-items: center; justify-content: space-between; gap: 15px }
@@ -343,6 +349,7 @@ dialog h2 { margin: 6px 0 8px }
   .grid { grid-template-columns: minmax(0, 1fr) }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0 }
   .metrics > div:nth-child(odd) { border-left: none }
+  #performance details { margin: 0 16px }
   main { padding-top: 12px }
   .heading { flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 12px }
   .heading > span:not(.tag) { order: 3; width: 100%; font-size: 12px }

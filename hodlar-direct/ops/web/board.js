@@ -85,7 +85,7 @@ function drawRules() {
 
 async function refresh() {
   const response = await fetch('/api/state')
-  const { manager: m, pauser: p, operations, time, error, preview, deployment } = await response.json()
+  const { manager: m, pauser: p, operations, time, error, preview, deployment, insights } = await response.json()
   $('warnings').replaceChildren()
   if (error) throw Error(error)
   if (deployment) {
@@ -141,9 +141,29 @@ async function refresh() {
   text('queued', usd(s.queued) + ' in queue')
   text('price', fmt(Number(s.price) / 1e18, 6))
   text('apr', fmt(Number(s.apr) / 100) + '% fixed APR')
+  const view = !stale && !m?.error && insights?.hash === s.hash ? insights : null
+  const returns = view?.stats
+  $('performance').hidden = !deployment && !returns
+  const rate = value => fmt(value * 100) + '%'
+  const gain = returns ? Number(returns.gain) / 1e18 : 0
+  text('poolApy', returns ? rate(returns.pool) : '—')
+  text('holderApy', rate(Math.expm1(Number(s.apr) / 10000)))
+  text('yieldMargin', returns ? (returns.margin > 0 ? '+' : '') + fmt(returns.margin * 100) + ' pp' : '—')
+  text('poolGain', returns ? (gain < 0 ? '−' : '') + '$' + fmt(Math.abs(gain)) : '—')
+  for (const [id, value] of [['yieldMargin', returns?.margin], ['poolGain', gain]])
+    $(id).className = value > 0 ? 'positive' : value < 0 ? 'negative' : ''
+  const duration = returns && Math.floor(returns.elapsed / 3600) + 'h ' + (Math.floor(returns.elapsed / 60) % 60) + 'm'
+  text('gainWindow', returns ? 'Measured over ' + duration : 'Awaiting history')
+  text('returnPeriod', returns
+    ? 'From ' + new Date(returns.since * 1000).toUTCString() + ' through block ' + fmt(s.block, 0)
+      + ' · ' + fmt(returns.period * 100, 5) + '% over the period. Starts after the first BIL maturity sync.'
+    : 'A verified NAV history of at least one hour is required.')
   $('allocation').replaceChildren()
   line('allocation', 'BIL', usd(s.bil), fmt(Number(s.locked) / 1e18) + ' shares pending redemption', 0)
   line('allocation', 'Idle funds', usd(s.idle), usd(s.metrics.idleHollar) + ' in HOLLAR', 1)
+  for (const { symbol, units } of view?.holdings || []) {
+    if (Number(units) > 0) line('allocation', symbol, fmt(Number(units), 4), 'Units held in account #2')
+  }
   s.positions
     .filter((pos) => pos.id)
     .forEach((pos, i) => {
@@ -168,6 +188,8 @@ async function refresh() {
   const alerts = p?.incident || (p?.flags?.length && p.flags)
   text('alerts', alerts ? pretty(alerts) : 'No incidents recorded.')
   const q = m?.proposal
+  const advice = !q && !s.paused && recent && !p.flags?.length && !m?.flags?.length && view?.advice
+  text('agentTitle', advice ? 'Agent recommendation' : 'Agent proposal')
   const expired = q && time >= q.deadline
   const box = $('suggestion')
   box.replaceChildren()
@@ -184,6 +206,15 @@ async function refresh() {
     box.append(
       node('p', 'Strategy ' + q.rule.strategyId + ' · expires ' + new Date(q.deadline * 1000).toUTCString())
     )
+  } else if (advice) {
+    tag('mode', 'Advisory only', false)
+    box.append(node('h3', 'Allocate idle stablecoins'), node('p', advice.rationale))
+    for (const row of advice.balances)
+      line('suggestion', row.symbol + ' → ' + row.target, fmt(Number(row.amount), 2) + ' ' + row.symbol)
+    box.append(
+      node('small', 'Strategy review · ' + advice.source + ' · Amounts calculated locally', 'model'),
+      node('p', 'Board review required. This suggestion has no transaction attached.', 'allocation-terms')
+    )
   } else {
     const reason = s.paused & 4
       ? 'Management batches are paused.'
@@ -195,7 +226,7 @@ async function refresh() {
     box.append(node('h3', 'No pending action'), node('p', reason))
     if (deployment?.model) box.append(node('small', 'Configured model · ' + deployment.model, 'model'))
   }
-  if (m?.document) {
+  if (m?.document && !advice) {
     box.append(node('p', 'Market conditions met', 'conditions'))
     for (const rule of m.document.rules) {
       const count = rule.when.filter(({ metric, comparison, value }) => {

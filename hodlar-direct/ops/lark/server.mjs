@@ -7,6 +7,7 @@ import { createPublicClient, http, keccak256 } from 'viem'
 import { board } from '../board.mjs'
 import { run } from '../bot.mjs'
 import { examples } from '../examples.mjs'
+import { insights } from './insights.mjs'
 
 const deployment = {
   network: 'Lark 0',
@@ -91,7 +92,17 @@ if (process.env.INFERENCE_MODEL) {
     INFERENCE_REASONING_EFFORT: 'none',
   })
 }
-const server = board({ STATE_DIR: dir }, api, undefined, deployment)
+const analysis = insights(client, risk, manager)
+const snapshot = name => JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8'))
+// Never trigger a model call from a public HTTP request or block the risk observers.
+setInterval(async () => {
+  try {
+    await analysis.update(snapshot('manager'), snapshot('pauser'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error('Board analytics unavailable')
+  }
+}, 750)
+const server = board({ STATE_DIR: dir }, api, undefined, deployment, analysis)
 server.requestTimeout = 15000
 server.headersTimeout = 10000
 server.listen(8080, '0.0.0.0')
