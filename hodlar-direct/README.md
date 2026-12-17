@@ -24,7 +24,7 @@ npm test
 
 **Try the board** with `npm run preview` from `hodlar-direct/ops` after the build above. Open [127.0.0.1:8787](http://127.0.0.1:8787), review the example proposal and change the automatic flags on the Strategy tab. Preview mode uses a synthetic portfolio and disables transaction export. It reads no RPC, bot checkpoint or key.
 
-**Shared testnet.** The [Lark 0 dashboard](https://hodlar.lark.hydration.cloud) follows the vault deployed at block 27631. Its unsigned observers use public test settings and the deterministic policy. The hosted board can validate drafts and export calls. It has no keys, model endpoint or authority to submit transactions. Verify the testnet genesis in the signing app because Lark and mainnet share chain ID 222222.
+**Shared testnet.** The [Lark 0 dashboard](https://hodlar.lark.hydration.cloud) follows the vault deployed at block 27631. Its unsigned observers use finalized blocks, public test settings and the deterministic policy. The view lags the best head by several blocks and marks snapshots older than 90 seconds as stale. The hosted board can validate drafts and export calls. It has no keys, model endpoint or authority to submit transactions. Verify the testnet genesis in the signing app because Lark and mainnet share chain ID 222222.
 
 To reproduce the dashboard image, run these commands from the repository root after compiling the vault.
 

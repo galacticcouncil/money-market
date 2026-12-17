@@ -19,7 +19,7 @@ import {
 import { assess, batches, observe, permits, seconds } from '../observe.mjs'
 import { describe, prepare } from '../board.mjs'
 import { preview } from '../preview.mjs'
-import { propose } from '../bot.mjs'
+import { propose, run } from '../bot.mjs'
 import { activation, launch } from '../launch.mjs'
 import { examples } from '../examples.mjs'
 import { stables, treasury } from '../hydration.mjs'
@@ -55,6 +55,11 @@ const snapshot = {
 const batch = { caller: manager, strategyId: 0n, actions: ['Swap'], tx: '0x1234' }
 const clone = (x) => JSON.parse(json(x))
 const rule = mandate.rules[0]
+
+test('finalized dashboard observers reject broadcast configuration before loading credentials', async () => {
+  for (const type of ['manager', 'pauser'])
+    await assert.rejects(run(type, { BROADCAST: 'yes' }, { finalized: true }), /cannot broadcast/)
+})
 
 test('SCALE timestamps normalize without changing second-based RPCs', () => {
   assert.equal(seconds(1797464550000n), 1797464550)

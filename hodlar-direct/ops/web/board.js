@@ -91,7 +91,7 @@ async function refresh() {
     warn('Paused · ' + ['Deposits', 'Claims', 'Batches'].filter((_, i) => s.paused & (1 << i)).join(', '))
   const chain = deployment ? deployment.network + ' · ' : 'Hydration · '
   text('network', preview ? 'Offline preview' : chain + domain.chainId)
-  text('block', 'Block ' + s.block.toLocaleString('en-US'))
+  text('block', (deployment?.finalized ? 'Finalized block ' : 'Block ') + s.block.toLocaleString('en-US'))
   text('footer', 'Vault ' + domain.vault + '   ·   View at ' + new Date(s.time * 1000).toUTCString())
   text('nav', usd(s.nav))
   text('assets', usd(s.assets) + ' gross assets')

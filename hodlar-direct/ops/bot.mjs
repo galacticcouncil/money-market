@@ -115,8 +115,9 @@ async function pause(client, risk, mask, send) {
   return { mask: needed, data, hash: send ? await send(data) : null }
 }
 
-export async function run(type, env = process.env) {
+export async function run(type, env = process.env, { finalized = false } = {}) {
   if (!['manager', 'pauser'].includes(type)) throw Error('Select manager or pauser')
+  if (finalized && env.BROADCAST === 'yes') throw Error('Finalized dashboard observers cannot broadcast')
   const risk = riskSchema.parse(read(env.RISK_FILE))
   const manager = type === 'manager'
   const mandate = manager && mandateSchema.parse(read(env.MANDATE_FILE))
@@ -127,6 +128,7 @@ export async function run(type, env = process.env) {
     transport: http(env.RPC_URL, { batch: { batchSize: 30 }, timeout: 10000 }),
     cacheTime: 0,
   })
+  const getHead = () => client.getBlock({ blockTag: finalized ? 'finalized' : 'latest' })
   const dir = resolve(env.STATE_DIR || 'state')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const file = resolve(dir, type + '.json')
@@ -150,7 +152,7 @@ export async function run(type, env = process.env) {
   do {
     try {
       if ((await client.getChainId()) !== risk.chainId) throw Error('Wrong chain')
-      const head = await client.getBlock()
+      const head = await getHead()
       const height = Number(head.number)
       if (Math.abs(now() - seconds(head.timestamp)) > risk.maxAgeSeconds) throw Error('Stale RPC')
       if (height < risk.startBlock || height < (state.cursor ?? 0)) throw Error('RPC behind checkpoint')
@@ -248,7 +250,7 @@ export async function run(type, env = process.env) {
             deferred = null
             // Inference can outlast a block. Keep only a candidate, hidden from the board.
             // The next head rechecks conditions, cooldown, sequence, grant and simulation.
-            if (proposal && (await client.getBlock()).hash !== block.hash) {
+            if (proposal && (await getHead()).hash !== block.hash) {
               deferred = proposal
             } else if (proposal?.authorized && send) {
               if (

@@ -10,6 +10,7 @@ import { examples } from '../examples.mjs'
 
 const deployment = {
   network: 'Lark 0',
+  finalized: true,
   genesis: '0x781592e5a5fb24aa0662137f3675d78f6d214580c751f1ec02d0816ed0288269',
   revision: process.env.REVISION || 'local',
 }
@@ -73,11 +74,13 @@ const file = (name, data) => {
 const options = {
   RPC_URL: rpc,
   STATE_DIR: dir,
-  RISK_FILE: file('risk', risk),
+  // Allow for Lark finality, but never extend the board's 90-second freshness window.
+  RISK_FILE: file('risk', { ...risk, maxAgeSeconds: 90 }),
   MANDATE_FILE: file('mandate', mandate),
 }
 const server = board({ STATE_DIR: dir }, api, undefined, deployment)
 server.requestTimeout = 15000
 server.headersTimeout = 10000
 server.listen(8080, '0.0.0.0')
-await Promise.all([run('manager', options), run('pauser', options)])
+const mode = { finalized: deployment.finalized }
+await Promise.all([run('manager', options, mode), run('pauser', options, mode)])
