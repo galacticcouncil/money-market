@@ -91,6 +91,12 @@ jobs:
           npm ci --ignore-scripts
           npm test
 
+      - name: Test the Lark BIL maturity keeper
+        working-directory: bil-vault/keeper
+        run: |
+          npm ci --ignore-scripts --omit=dev
+          node --test lark0/maturities.test.mjs
+
   juicer:
     name: Juicer contracts
     runs-on: ubuntu-24.04
