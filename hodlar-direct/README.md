@@ -24,7 +24,9 @@ npm test
 
 **Try the board** with `npm run preview` from `hodlar-direct/ops` after the build above. Open [127.0.0.1:8787](http://127.0.0.1:8787), review the example proposal and change the automatic flags on the Strategy tab. Preview mode uses a synthetic portfolio and disables transaction export. It reads no RPC, bot checkpoint or key.
 
-**Shared testnet.** The [Lark 0 dashboard](https://hodlar.lark.hydration.cloud) follows the vault deployed at block 27631. Its unsigned observers use finalized blocks, public test settings and the deterministic policy. The view lags the best head by several blocks and marks snapshots older than 90 seconds as stale. The hosted board can validate drafts and export calls. It has no keys, model endpoint or authority to submit transactions. Verify the testnet genesis in the signing app because Lark and mainnet share chain ID 222222.
+**Shared testnet.** The [Lark 0 dashboard](https://hodlar.lark.hydration.cloud) follows the vault deployed at block 27631. Its unsigned observers use finalized blocks and public test settings. The view lags the best head by several blocks and marks snapshots older than 90 seconds as stale. The hosted board validates drafts and exports unsigned calls. Verify the testnet genesis in the signing app because Lark and mainnet share chain ID 222222.
+
+The Lark manager ranks eligible actions using DeepSeek V4.1 Flash via OpenRouter. The model receives portfolio metrics and eligible rules only when the on-chain mandate matches, management is enabled and at least one action qualifies. The public draft editor cannot trigger inference. The pauser runs independently of the model. Both observers share the dashboard container and have no signing credentials.
 
 To reproduce the dashboard image, run these commands from the repository root after compiling the vault.
 
@@ -36,7 +38,9 @@ docker build --provenance=false --build-arg VCS_REF="$rev" -t "$image" \
 docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:8080:8080 "$image"
 ```
 
-For a Lark release, push the revision tag to Docker Hub. Replace `IMAGE_PLACEHOLDER` in [the Swarm template](ops/lark/stack.yml) with the full image name, tag and `@sha256` digest. Deploy the `hodlar-dashboard` stack and check `/version.txt`, `/healthz` and both snapshots in `/api/state`. The two observers rebuild from the deployment block on restart. A fork reset requires checking the new genesis, deployment block hash, proxy code and test identities in [the Lark entry point](ops/lark/server.mjs).
+The local image defaults to policy order. For Lark, store the OpenRouter token in the external Swarm secret `hodlar_openrouter_v1`. The [stack](ops/lark/stack.yml) mounts it as `/run/secrets/hodlar_openrouter` and sets `INFERENCE_MODEL`. The manager uses the fixed OpenRouter endpoint, a 30-second timeout and reasoning effort `none`. To disable remote inference, remove the model setting and secret mount. A failed model request suppresses that proposal.
+
+For a Lark release, push the revision tag to Docker Hub. Replace `IMAGE_PLACEHOLDER` with the full image name, tag and `@sha256` digest. Deploy the `hodlar-dashboard` stack and check `/version.txt`, `/healthz`, the model ID and both snapshots in `/api/state`. The two observers rebuild from the deployment block on restart. A fork reset requires checking the new genesis, deployment block hash, proxy code and test identities in [the Lark entry point](ops/lark/server.mjs).
 
 <details>
 <summary>Board preview with simulated balances</summary>

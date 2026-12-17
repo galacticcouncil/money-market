@@ -16,6 +16,7 @@ COPY --from=build /app/ops/node_modules ./node_modules
 COPY --from=build /tmp/abi.json /app/out/HODLARVault.sol/HODLARVault.json
 COPY ops/board.mjs ops/bot.mjs ops/examples.mjs ops/hydration.mjs ops/observe.mjs ops/policy.mjs ./
 COPY ops/web/index.html ops/web/board.js ops/web/style.css ./web/
+COPY ops/web/assets/ ./web/assets/
 COPY ops/lark/server.mjs ./lark/
 USER node
 EXPOSE 8080

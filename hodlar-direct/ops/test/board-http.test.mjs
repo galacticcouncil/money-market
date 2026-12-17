@@ -10,7 +10,7 @@ import { preview } from '../preview.mjs'
 
 test('hosted board checks both observers and scopes unsigned exports to its deployment', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'board-test-'))
-  const deployment = { network: 'Test chain', genesis: '0x' + '1'.repeat(64), revision: 'abc' }
+  const deployment = { network: 'Test chain', genesis: '0x' + '1'.repeat(64), revision: 'abc', model: 'test' }
   const server = board({ STATE_DIR: dir }, undefined, undefined, deployment)
   t.after(() => {
     server.close()
@@ -22,6 +22,10 @@ test('hosted board checks both observers and scopes unsigned exports to its depl
   const { manager, pauser } = preview()
   const write = (type, data) => writeFileSync(join(dir, type + '.json'), json(data))
   assert.equal((await (await get('/version.txt?revision=abc')).text()).trim(), 'abc')
+  assert.equal((await get('/assets/GeistRegular.woff2')).headers.get('content-type'), 'font/woff2')
+  assert.equal((await get('/assets/hydration.svg')).headers.get('content-type'), 'image/svg+xml')
+  assert.equal((await get('/run/secrets/hodlar_openrouter')).status, 404)
+  assert.equal((await get('/assets/other.woff2')).status, 404)
   write('manager', { ...manager, history: [1], executions: {}, controls: {} })
   assert.equal((await get('/healthz')).status, 503)
   write('pauser', { snapshot: { time: 0 } })

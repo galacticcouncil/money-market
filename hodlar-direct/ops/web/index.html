@@ -1,63 +1,80 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HODLAR Direct · Board</title>
+    <title>HODLAR Direct · Hydration board</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/hydration.svg" />
+    <link rel="preload" href="/assets/GeistRegular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/GazpachoMedium.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/board.js"></script>
   </head>
   <body>
+    <a class="skip" href="#main">Skip to content</a>
     <header>
       <div class="wrap bar">
-        <div class="brand">
-          <svg viewBox="0 0 34 34" width="32" height="32" aria-hidden="true">
-            <rect width="34" height="34" rx="10" fill="#bef077" />
-            <path
-              d="M9 8v18m16-18v18M9 18c7 0 9-5 16-5M9 22c7 0 9-5 16-5"
-              fill="none"
-              stroke="#173c35"
-              stroke-width="3"
-            />
-          </svg>
-          HODLAR <span>Direct</span>
-        </div>
+        <a href="/" class="brand" aria-label="Hydration board home">
+          <img src="/assets/hydration.svg" width="22" height="22" alt="" />
+          Hydration <em>board</em>
+        </a>
         <nav aria-label="Board">
-          <button data-tab="portfolio" aria-pressed="true">Overview</button
-          ><button data-tab="strategy">Strategy</button><button data-tab="activity">Activity</button>
+          <button data-tab="portfolio" aria-pressed="true">Overview</button>
+          <button data-tab="strategy" aria-pressed="false">Strategy</button>
+          <button data-tab="activity" aria-pressed="false">Activity</button>
         </nav>
-        <div class="chain" id="network">Awaiting data</div>
+        <div class="tools">
+          <button class="icon" id="theme" aria-label="Switch to light mode" title="Switch to light mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <g class="sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></g>
+              <path class="moon" d="M21 13A9 9 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z" />
+            </svg>
+          </button>
+          <span class="chain" id="network">Awaiting data</span>
+        </div>
       </div>
     </header>
-    <main class="wrap">
-      <div class="row heading">
-        <div>
-          <p class="eyebrow">Manager multisig</p>
-          <h1>Board console</h1>
+    <main class="wrap" id="main">
+      <div class="row crumbs">
+        <div class="vault">
+          Vault <span>/</span>
+          <button id="copyVault" class="address" disabled aria-label="Copy vault address">
+            <span id="vault">Loading</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="8" y="8" width="13" height="13" rx="3" /><path d="M16 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v9a2 2 0 0 0 2 2h1" />
+            </svg>
+          </button>
         </div>
-        <div class="right">
-          <button class="light" id="refresh">Refresh ↻</button>
-          <p id="block"></p>
+        <div class="block-info">
+          <span id="block"></span>
+          <button class="icon" id="refresh" title="Refresh data" aria-label="Refresh data">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1.7 6" /></svg>
+          </button>
         </div>
       </div>
+      <div class="heading">
+        <h1>HODLAR Direct</h1>
+        <span>Manager multisig</span>
+        <span id="vaultStatus" class="tag" hidden></span>
+      </div>
       <div id="warnings" role="status"></div>
-      <section id="portfolio">
-        <article class="hero">
+      <section id="portfolio" aria-label="Overview">
+        <article class="metrics" aria-label="Vault metrics">
           <div>
             <p>Net asset value</p>
             <strong id="nav">—</strong><small id="assets">Awaiting valuation</small>
           </div>
           <div>
             <p>Backing</p>
-            <b id="backing">—</b><small id="surplus"></small>
+            <strong id="backing">—</strong><small id="surplus"></small>
           </div>
           <div>
             <p>Obligations</p>
-            <b id="owed">—</b><small id="queued"></small>
+            <strong id="owed">—</strong><small id="queued"></small>
           </div>
           <div>
             <p>HODLAR price</p>
-            <b id="price">—</b><small id="apr"></small>
+            <strong id="price">—</strong><small id="apr"></small>
           </div>
         </article>
         <div class="grid">
@@ -67,12 +84,14 @@
               <span class="muted">USD equivalent</span>
             </div>
             <div id="allocation"></div>
-            <div class="line">
-              <h3>Facilitator debt</h3>
-              <span id="debt"></span>
+            <div class="bucket">
+              <div class="row">
+                <label for="bucket">Facilitator debt</label>
+                <span id="debt"></span>
+              </div>
+              <progress value="0" max="1" id="bucket"></progress>
+              <small id="room"></small>
             </div>
-            <progress value="0" max="1" id="bucket"></progress>
-            <p id="room"></p>
           </article>
           <article class="recommend">
             <div class="row">
@@ -90,54 +109,53 @@
             <div id="pauses"></div>
             <p id="incident"></p>
           </article>
-          <article>
+          <article class="mandate">
             <div class="row">
               <h2>Strategy mandate</h2>
               <span class="tag" id="policyStatus">Waiting</span>
             </div>
             <h3 id="title"></h3>
             <p id="summary"></p>
-            <button class="light" data-tab="strategy">Manage permissions →</button>
+            <button class="sky" data-tab="strategy">Manage permissions <span aria-hidden="true">→</span></button>
           </article>
         </div>
       </section>
-      <section id="strategy" hidden>
+      <section id="strategy" hidden aria-label="Strategy">
         <article>
           <div class="row">
             <h2>Execution policy</h2>
             <button class="light" id="reload">Reset draft</button>
           </div>
-          <p>
-            Choose which recipes can run automatically. All others require a manager multisig transaction.
-          </p>
+          <p>Choose which actions the agent can execute automatically. The rest require multisig approval.</p>
           <div id="rules"></div>
           <details>
             <summary>Edit strategy JSON</summary>
             <textarea id="editor" spellcheck="false" aria-label="Strategy JSON"></textarea>
           </details>
-          <p class="notice">
-            The contract checks the exact automatic batches, amounts and cooldowns. The bot checks market
-            conditions. Adopting a mandate clears existing delegations.
-          </p>
           <div class="group">
-            <button id="validate">Validate draft</button
-            ><button class="light" id="download">Download policy</button>
-            <button class="light" data-kind="adopt">Adopt mandate</button
-            ><button class="light" data-kind="delegate">Grant scope</button>
-            <button class="danger" data-kind="revoke">Revoke operator</button>
+            <button id="validate">Validate draft</button>
+            <button class="light" id="download">Download policy</button>
           </div>
           <pre id="preview" aria-live="polite"></pre>
-          <p>
-            Review and sign the mandate hash in the manager multisig. Load the same policy file in the manager
-            bot, then grant the operator scope in a separate multisig call.
+        </article>
+        <article>
+          <h2>Multisig actions</h2>
+          <p>Review and sign the mandate hash in the manager multisig. Load the same policy in the manager bot before granting scope.</p>
+          <p class="notice">
+            Adopting a mandate clears existing delegations. The contract checks batches, amounts and cooldowns. The bot checks market conditions.
           </p>
+          <div class="group">
+            <button class="sky" data-kind="adopt">Adopt mandate</button>
+            <button class="light" data-kind="delegate">Grant scope</button>
+            <button class="danger" data-kind="revoke">Revoke operator</button>
+          </div>
         </article>
         <article>
           <h2>On-chain permissions</h2>
           <div id="roles"></div>
         </article>
       </section>
-      <section id="activity" hidden>
+      <section id="activity" hidden aria-label="Activity">
         <article>
           <div class="row">
             <h2>Executed batches</h2>
@@ -152,13 +170,12 @@
       </section>
       <footer id="footer"></footer>
     </main>
-    <dialog id="transaction">
-      <form method="dialog"><button class="light" aria-label="Close">✕</button></form>
+    <dialog id="transaction" aria-labelledby="operation">
+      <form method="dialog"><button class="icon" aria-label="Close">✕</button></form>
       <p id="txTitle" class="eyebrow">Unsigned transaction</p>
       <h2 id="operation"></h2>
       <p id="signNote">
-        Verify the network, manager, vault, amounts and expiry in the multisig. The board signs and executes
-        there.
+        Verify the network, manager, vault, amounts and expiry in the multisig before signing.
       </p>
       <pre id="payload"></pre>
       <div class="group">

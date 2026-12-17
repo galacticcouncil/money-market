@@ -10,7 +10,14 @@ const files = {
   '/': ['index.html', 'text/html'],
   '/board.js': ['board.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
+  '/assets/hydration.svg': ['assets/hydration.svg', 'image/svg+xml'],
+  '/assets/Geist-OFL.txt': ['assets/Geist-OFL.txt', 'text/plain'],
 }
+for (const family of ['Gazpacho', 'Geist', 'GeistMono'])
+  for (const weight of ['Regular', 'Medium']) {
+    const file = 'assets/' + family + weight + '.woff2'
+    files['/' + file] = [file, 'font/woff2']
+  }
 const clock = () => Math.floor(Date.now() / 1000)
 
 // For display only. Retain the exact atomic input in the review and never guess unknown decimals.
@@ -132,7 +139,8 @@ export function board(env, api, preview, deployment) {
       }
       if (req.method === 'GET' && Object.hasOwn(files, path)) {
         const [file, type] = files[path]
-        res.setHeader('Content-Type', type + '; charset=utf-8')
+        res.setHeader('Content-Type', type.startsWith('text/') ? type + '; charset=utf-8' : type)
+        if (file.startsWith('assets/')) res.setHeader('Cache-Control', 'public, max-age=86400')
         return res.end(readFileSync(new URL('./web/' + file, import.meta.url)))
       }
       res.setHeader('Content-Type', 'application/json')

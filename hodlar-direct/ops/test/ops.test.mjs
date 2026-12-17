@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { decodeFunctionData, zeroAddress } from 'viem'
+import { decodeFunctionData, parseAbi, zeroAddress } from 'viem'
 import {
   abi,
   actions,
@@ -22,7 +22,7 @@ import { preview } from '../preview.mjs'
 import { propose, run } from '../bot.mjs'
 import { activation, launch } from '../launch.mjs'
 import { examples } from '../examples.mjs'
-import { stables, treasury } from '../hydration.mjs'
+import { admin, receipt, stables, treasury } from '../hydration.mjs'
 
 const addr = (i) => '0x' + i.toString(16).padStart(40, '0')
 const vault = addr(1),
@@ -306,12 +306,19 @@ test('seed starts with exact treasury approval and coupled mint, manager is last
   }
   const calls = launch(c)
   assert.equal(calls[0].from, treasury)
-  assert.equal(calls[0].functionName, 'approve')
-  assert.equal(calls[1].functionName, 'seedBil')
-  assert.deepEqual(decodeFunctionData({ abi, data: calls[1].data }).args.slice(1), [
-    BigInt(c.shares),
-    BigInt(c.value),
-  ])
+  assert.equal(calls[0].to, receipt)
+  const approval = decodeFunctionData({
+    abi: parseAbi(['function approve(address spender, uint256 amount) returns (bool)']),
+    data: calls[0].data,
+  })
+  assert.equal(approval.functionName, 'approve')
+  assert.deepEqual(approval.args, [vault, BigInt(c.shares)])
+  assert.equal(calls[1].from, admin)
+  assert.equal(calls[1].to, vault)
+  const seed = decodeFunctionData({ abi, data: calls[1].data })
+  assert.equal(seed.functionName, 'seedBil')
+  assert.equal(seed.args[0].toLowerCase(), treasury)
+  assert.deepEqual(seed.args.slice(1), [BigInt(c.shares), BigInt(c.value)])
   assert.equal(
     calls.some((c) => c.functionName === 'unpause'),
     false

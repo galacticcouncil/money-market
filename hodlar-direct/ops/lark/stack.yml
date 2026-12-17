@@ -3,6 +3,14 @@ services:
   web:
     image: IMAGE_PLACEHOLDER
     read_only: true
+    environment:
+      INFERENCE_MODEL: deepseek/deepseek-v4.1-flash-1214
+    secrets:
+      - source: hodlar_openrouter_v1
+        target: hodlar_openrouter
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
     volumes:
       - type: tmpfs
         target: /tmp
@@ -32,4 +40,7 @@ services:
         traefik.http.services.hodlar-dashboard.loadbalancer.server.port: "8080"
 networks:
   gateway:
+    external: true
+secrets:
+  hodlar_openrouter_v1:
     external: true

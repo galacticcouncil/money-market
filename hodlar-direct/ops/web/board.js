@@ -7,6 +7,27 @@ const fmt = (n, digits = 2) =>
 const usd = (raw) => '$' + fmt(Number(raw) / 1e18)
 const short = (address) => address.slice(0, 7) + '…' + address.slice(-5)
 const pretty = (value) => JSON.stringify(value, null, 2)
+
+function theme(mode) {
+  document.documentElement.dataset.theme = mode
+  const label = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+  $('theme').setAttribute('aria-label', label)
+  $('theme').title = label
+}
+try {
+  if (localStorage.getItem('hodlar-theme') === 'light') theme('light')
+} catch {
+  // Storage may be disabled in a private browser.
+}
+$('theme').onclick = () => {
+  const mode = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  theme(mode)
+  try {
+    localStorage.setItem('hodlar-theme', mode)
+  } catch {
+    // Keep the theme for this page only.
+  }
+}
 const tag = (id, label, ok) => {
   text(id, label)
   $(id).className = 'tag ' + (ok ? 'ok' : 'warn')
@@ -23,15 +44,17 @@ function line(where, label, value, note, i) {
   if (i !== undefined) name.append(node('i', undefined, 'symbol s' + i))
   name.append(node('b', label))
   if (note) name.append(node('small', note))
-  row.append(name, typeof value === 'string' ? node('span', value) : value)
+  const detail = typeof value === 'string' ? node('span', value) : value
+  if (where === 'pauses') detail.className = 'tag ' + (value === 'Paused' ? 'warn' : 'ok')
+  row.append(name, detail)
   $(where).append(row)
 }
 
 let board,
   payload,
   edited = false
-function warn(message) {
-  $('warnings').append(node('p', message, 'notice'))
+function warn(message, kind = 'notice') {
+  $('warnings').append(node('p', message, kind))
 }
 
 function loadDraft() {
@@ -47,6 +70,7 @@ function drawRules() {
     const label = node('label')
     const cb = node('input')
     cb.type = 'checkbox'
+    cb.setAttribute('aria-label', 'Automatic execution for ' + rule.id)
     cb.checked = rule.automatic
     cb.onchange = () => {
       draft.rules[i].automatic = cb.checked
@@ -66,7 +90,7 @@ async function refresh() {
   if (error) throw Error(error)
   if (deployment) {
     text('network', deployment.network)
-    warn('Testnet only · Verify the Lark genesis in your signing app. This chain uses the mainnet chain ID.')
+    warn('Testnet only · Lark shares the mainnet chain ID. Check the genesis hash before signing.', 'info')
   }
   const s = m?.snapshot || p?.snapshot
   if (m?.error) warn('Manager · ' + m.error)
@@ -82,15 +106,31 @@ async function refresh() {
     warn(
       'Preview with simulated balances. Inspect the proposal and edit the mandate. Transaction exports are disabled.'
     )
-  if (!preview && m && !m.broadcast)
-    warn('Manager is in proposal-only mode. Automatic transactions are disabled.')
-  if (!preview && !p?.broadcast) warn('Pauser is not broadcasting. A human must submit any pause.')
+  const limits = []
+  if (!preview && m && !m.broadcast) limits.push('Manager proposes only')
+  if (!preview && !p?.broadcast) limits.push('Pauses require manual submission')
+  if (limits.length) warn(limits.join(' · '), 'limits')
   for (const f of p?.flags || []) warn('Pauser · ' + f.reason)
   for (const f of m?.flags || []) warn('Manager · ' + f.reason)
-  if (s.paused)
+  $('vaultStatus').hidden = false
+  tag('vaultStatus', s.paused === 7 ? 'Paused' : s.paused ? 'Partially paused' : 'Open', !s.paused)
+  if (s.paused && s.paused !== 7)
     warn('Paused · ' + ['Deposits', 'Claims', 'Batches'].filter((_, i) => s.paused & (1 << i)).join(', '))
   const chain = deployment ? deployment.network + ' · ' : 'Hydration · '
   text('network', preview ? 'Offline preview' : chain + domain.chainId)
+  $('network').classList.toggle('connected', !preview && !stale && !m?.error && !p?.error)
+  $('copyVault').disabled = false
+  $('copyVault').title = domain.vault
+  text('vault', short(domain.vault))
+  $('copyVault').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(domain.vault)
+      text('vault', 'Copied')
+      setTimeout(() => text('vault', short(domain.vault)), 1500)
+    } catch {
+      warn('Copy the full vault address from the footer.')
+    }
+  }
   text('block', (deployment?.finalized ? 'Finalized block ' : 'Block ') + s.block.toLocaleString('en-US'))
   text('footer', 'Vault ' + domain.vault + '   ·   View at ' + new Date(s.time * 1000).toUTCString())
   text('nav', usd(s.nav))
@@ -125,7 +165,8 @@ async function refresh() {
       ? 'Pauser NAV ' + usd(p.snapshot.nav) + ' · block ' + p.snapshot.block
       : 'Awaiting independent readings'
   )
-  text('alerts', pretty(p?.incident || (p?.flags?.length && p.flags) || 'No incidents recorded'))
+  const alerts = p?.incident || (p?.flags?.length && p.flags)
+  text('alerts', alerts ? pretty(alerts) : 'No incidents recorded.')
   const q = m?.proposal
   const expired = q && time >= q.deadline
   const box = $('suggestion')
@@ -144,10 +185,15 @@ async function refresh() {
       node('p', 'Strategy ' + q.rule.strategyId + ' · expires ' + new Date(q.deadline * 1000).toUTCString())
     )
   } else {
-    box.append(
-      node('h3', 'No pending action'),
-      node('p', 'The agent checks each rule, waits for its cooldown and simulates the transaction.')
-    )
+    const reason = s.paused & 4
+      ? 'Management batches are paused.'
+      : !s.isManager
+      ? 'The multisig is awaiting its manager role.'
+      : m?.policy !== s.mandate
+      ? 'The current strategy is awaiting board adoption.'
+      : 'The agent checks conditions, cooldowns and transaction simulations.'
+    box.append(node('h3', 'No pending action'), node('p', reason))
+    if (deployment?.model) box.append(node('small', 'Configured model · ' + deployment.model, 'model'))
   }
   if (m?.document) {
     box.append(node('p', 'Market conditions met', 'conditions'))
@@ -264,6 +310,19 @@ $('copy').onclick = () =>
     .writeText(payload.multisig?.call || payload.transaction.data)
     .then(() => text('copy', 'Copied'))
     .catch(() => text('copy', 'Use JSON download'))
-$('refresh').onclick = () => refresh().catch(report)
+async function update() {
+  if ($('refresh').disabled) return
+  $('refresh').disabled = true
+  try {
+    await refresh()
+  } catch (e) {
+    $('network').classList.remove('connected')
+    $('warnings').replaceChildren()
+    warn('Could not refresh the board. ' + e.message)
+  } finally {
+    $('refresh').disabled = false
+  }
+}
+$('refresh').onclick = update
 $('refresh').click()
-setInterval(() => refresh().catch(report), 15000)
+setInterval(update, 15000)

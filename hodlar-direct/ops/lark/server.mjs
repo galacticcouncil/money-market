@@ -1,5 +1,5 @@
-// Fixed public testnet. Use only public inputs and ephemeral, single-writer snapshots.
-import { mkdtempSync, writeFileSync } from 'node:fs'
+// Fixed public testnet with ephemeral snapshots and no transaction signers.
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ApiPromise, WsProvider } from '@polkadot/api'
@@ -70,7 +70,7 @@ const file = (name, data) => {
   writeFileSync(path, JSON.stringify(data), { flag: 'wx' })
   return path
 }
-// No environment passthrough. Neither observer receives signing or inference credentials.
+// Only the manager reads the inference secret. Never pass the process environment to a bot.
 const options = {
   RPC_URL: rpc,
   STATE_DIR: dir,
@@ -78,9 +78,22 @@ const options = {
   RISK_FILE: file('risk', { ...risk, maxAgeSeconds: 90 }),
   MANDATE_FILE: file('mandate', mandate),
 }
+const manager = { ...options }
+if (process.env.INFERENCE_MODEL) {
+  const token = readFileSync('/run/secrets/hodlar_openrouter', 'utf8').trim()
+  if (!token || /\s/.test(token)) throw Error('Invalid HODLAR inference secret')
+  deployment.model = process.env.INFERENCE_MODEL
+  Object.assign(manager, {
+    INFERENCE_URL: 'https://openrouter.ai/api/v1/chat/completions',
+    INFERENCE_MODEL: deployment.model,
+    INFERENCE_TOKEN: token,
+    INFERENCE_TIMEOUT_MS: '30000',
+    INFERENCE_REASONING_EFFORT: 'none',
+  })
+}
 const server = board({ STATE_DIR: dir }, api, undefined, deployment)
 server.requestTimeout = 15000
 server.headersTimeout = 10000
 server.listen(8080, '0.0.0.0')
 const mode = { finalized: deployment.finalized }
-await Promise.all([run('manager', options, mode), run('pauser', options, mode)])
+await Promise.all([run('manager', manager, mode), run('pauser', options, mode)])
