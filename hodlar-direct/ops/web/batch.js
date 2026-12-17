@@ -5,6 +5,10 @@ const stableActions = (symbol) => [
   ['loop', 'Swap to PRIME + loop', 'Swaps to PRIME, then supplies it to the PRIME loop.'],
   ['swap:HOLLAR', 'Swap to HOLLAR', 'Outstanding facilitator debt is repaid first. The rest stays idle.'],
 ]
+const exits = (symbol) => [
+  ['withdraw:' + symbol, 'Withdraw to ' + symbol, 'Removes liquidity and returns ' + symbol + ' to idle funds.'],
+  ['withdraw:HOLLAR', 'Withdraw to HOLLAR', 'Removes liquidity as HOLLAR. It repays outstanding facilitator debt first and the rest stays idle. Simulate to see the gain or cost at the current pool balance.'],
+]
 const sources = {
   USDC: { unit: 'USDC', decimals: 6, actions: stableActions('USDC') },
   USDT: { unit: 'USDT', decimals: 6, actions: stableActions('USDT') },
@@ -16,8 +20,8 @@ const sources = {
       ['swap:HOLLAR', 'Swap to HOLLAR', 'Outstanding facilitator debt is repaid first. The rest stays idle.'],
     ],
   },
-  HUSDC: { unit: 'HUSDC', decimals: 18, actions: [['withdraw', 'Withdraw to USDC', 'Removes liquidity and returns USDC to idle funds.']] },
-  HUSDT: { unit: 'HUSDT', decimals: 18, actions: [['withdraw', 'Withdraw to USDT', 'Removes liquidity and returns USDT to idle funds.']] },
+  HUSDC: { unit: 'HUSDC', decimals: 18, actions: exits('USDC') },
+  HUSDT: { unit: 'HUSDT', decimals: 18, actions: exits('USDT') },
   LOOP: { actions: [['unwind', 'Unwind', 'Sells PRIME to repay HOLLAR, then returns the freed PRIME to idle funds.']] },
 }
 const addresses = {
@@ -110,7 +114,7 @@ export function composer({ $, text, fmt, node }) {
 
   const name = ({ source: from, request: r }) =>
     r.kind === 'unwind' ? 'Unwind ' + r.percent + '% of the PRIME loop'
-    : r.kind === 'withdraw' ? number(r.amount) + ' ' + from + ' → ' + r.asset
+    : r.kind === 'withdraw' ? number(r.amount) + ' ' + from + ' → ' + r.to
     : number(r.amount) + ' ' + from + ' → ' + (r.kind === 'supply' ? 'H' + r.asset
       : r.kind === 'swap' ? r.to : 'PRIME loop' + (r.leverage ? ' at ' + r.leverage + 'x' : ''))
   function outcome(step, r) {
@@ -118,7 +122,7 @@ export function composer({ $, text, fmt, node }) {
     const cost = r.cost === null ? '' : ' · ' + (r.cost >= 0 ? 'cost $' : 'gain $') + fmt(Math.abs(r.cost)) + ' against the oracle'
     if (request.kind === 'unwind') return 'Requests ' + number(r.requested) + ' PRIME' + (r.pending ? ' · first sale submitted' : '')
     if (request.kind === 'loop') return 'Supplies ' + number(r.looped) + ' PRIME' + (r.pending ? ' · first borrow submitted' : '') + cost
-    const unit = request.kind === 'supply' ? 'H' + request.asset : request.kind === 'withdraw' ? request.asset : request.to
+    const unit = request.kind === 'supply' ? 'H' + request.asset : request.to
     return 'Receives ' + number(r.credited ?? r.received) + ' ' + unit + cost
   }
   function draw() {
@@ -177,7 +181,7 @@ export function composer({ $, text, fmt, node }) {
       const amount = toDecimal(n, decimals)
       request = kind === 'swap' ? { kind, from: source, to, amount }
         : kind === 'loop' ? { kind, from: source, amount, ...(loop ? {} : { leverage: String(Number($('slider').value)) }) }
-        : { kind, asset: source.replace(/^H/, ''), amount }
+        : { kind, asset: source.replace(/^H/, ''), ...(to ? { to } : {}), amount }
     }
     if (steps.length === 8) return toggle('composerError', 'A batch holds at most eight actions.')
     $('composer').close()

@@ -34,11 +34,16 @@ test('fills that feed a later operation stay below the rehearsed output', () => 
   outputs[2] = 99n * 10n ** 18n
   const { groups } = compile([{ kind: 'supply', asset: 'USDC', amount: '100' }], { ...ctx, outputs })
   assert.equal(BigInt(groups[0].ops[3].amount), (outputs[2] * 9997n) / 10000n)
-  const exit = compile([{ kind: 'withdraw', asset: 'USDT', amount: '10' }], { ...ctx, outputs: [0n, 10_000_000n] })
+  const exit = compile([{ kind: 'withdraw', asset: 'USDT', to: 'USDT', amount: '10' }], { ...ctx, outputs: [0n, 10_000_000n] })
   assert.deepEqual(exit.groups[0].ops.map((o) => [o.action, o.amount]), [
     ['Withdraw', '10000000000000000000'], ['RemoveLiquidity', '10000000000000000000'],
     ['Withdraw', '9997000'], ['Defund', '9997000'],
   ])
+  const hollar = compile([{ kind: 'withdraw', asset: 'USDC', to: 'HOLLAR', amount: '10' }],
+    { ...ctx, outputs: [0n, 10n ** 19n] }).groups[0].ops
+  assert.deepEqual(hollar.map((o) => o.action), ['Withdraw', 'RemoveLiquidity', 'Defund'])
+  assert.equal(hollar[1].other, tokens.HOLLAR.address)
+  assert.deepEqual([hollar[2].asset, hollar[2].amount], [tokens.HOLLAR.address, '9997000000000000000'])
 })
 
 test('a loop swaps first, funds its fees and reuses an open position', () => {
@@ -71,6 +76,7 @@ test('invalid and conflicting requests are refused', () => {
     { kind: 'swap', from: 'PRIME', to: 'PRIME', amount: '1' },
     { kind: 'supply', asset: 'PRIME', amount: '1' },
     { kind: 'supply', asset: 'USDC', amount: '1', target: '0x' + '1'.repeat(40) },
+    { kind: 'withdraw', asset: 'USDC', to: 'USDT', amount: '1' },
     { kind: 'unwind', percent: 0 },
   ])
     assert.throws(() => compile([step], { ...ctx, loop: open }))

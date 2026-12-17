@@ -45,7 +45,7 @@ const stable = z.enum(['USDC', 'USDT'])
 export const stepsSchema = z.array(z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('swap'), from: z.enum(['USDC', 'USDT', 'PRIME']), to: z.enum(['PRIME', 'HOLLAR']), amount }).strict(),
   z.object({ kind: z.literal('supply'), asset: stable, amount }).strict(),
-  z.object({ kind: z.literal('withdraw'), asset: stable, amount }).strict(),
+  z.object({ kind: z.literal('withdraw'), asset: stable, to: z.enum(['USDC', 'USDT', 'HOLLAR']), amount }).strict(),
   z.object({
     kind: z.literal('loop'), from: z.enum(['USDC', 'USDT', 'PRIME']), amount,
     leverage: z.string().regex(/^[1-9](\.\d{1,2})?$/).optional(),
@@ -152,10 +152,12 @@ export function compile(input, { prices, loop, maxLeverage, outputs = [] }) {
       const pool = pools[step.asset]
       const share = { key: pool.share, decimals: 18 }
       const supply = step.kind === 'supply'
+      const exit = tokens[step.to]
+      if (!supply && step.to !== 'HOLLAR' && step.to !== step.asset) throw Error('Choose ' + step.asset + ' or HOLLAR')
       const value = parse(step.amount, supply ? token.decimals : 18)
       // Both lists trade at their third or second operation. Later amounts use that fill.
       const at = count + (supply ? 2 : 1)
-      const next = fill(at, LP_MARGIN, value, supply ? token : share, supply ? share : token)
+      const next = fill(at, LP_MARGIN, value, supply ? token : share, supply ? share : exit)
       add(2, 3000000, ...(supply
         ? [
             { action: 'Fund', asset: token.address, amount: value },
@@ -165,9 +167,10 @@ export function compile(input, { prices, loop, maxLeverage, outputs = [] }) {
           ]
         : [
             { action: 'Withdraw', asset: pool.share, amount: value },
-            { action: 'RemoveLiquidity', asset: pool.share, other: pool.wrapped, amount: value },
-            { action: 'Withdraw', asset: token.address, amount: next },
-            { action: 'Defund', asset: token.address, amount: next },
+            // The HOLLAR leg leaves the pool directly. The stable leg is a market receipt to redeem first.
+            { action: 'RemoveLiquidity', asset: pool.share, other: exit === token ? pool.wrapped : exit.address, amount: value },
+            ...(exit === token ? [{ action: 'Withdraw', asset: token.address, amount: next }] : []),
+            { action: 'Defund', asset: exit.address, amount: next },
           ]))
       plans.push({ step, input: value, op: at, output: next })
     }
@@ -261,7 +264,7 @@ export function batches(api, client, { vault }) {
         const pool = pools[step.asset]
         const share = pool && { key: pool.share, decimals: 18 }
         const [from, to] = step.kind === 'supply' ? [tokens[step.asset], share]
-          : step.kind === 'withdraw' ? [share, tokens[step.asset]]
+          : step.kind === 'withdraw' ? [share, tokens[step.to]]
           : [tokens[step.from ?? 'PRIME'], tokens[step.to ?? 'PRIME']]
         const got = op === null ? null : ops[op].amountOut
         return {
