@@ -29,6 +29,7 @@ npm test
 The Lark manager ranks eligible actions using DeepSeek V4.1 Flash via OpenRouter. The model receives portfolio metrics and eligible rules only when the on-chain mandate matches, management is enabled and at least one action qualifies. The public draft editor cannot trigger inference. The pauser runs independently of the model. Both observers share the dashboard container and have no signing credentials.
 
 The [Lark BIL maturity keeper](../bil-vault/keeper/lark0/) runs separately. The BIL value comes from `convertToAssets` at each observed block. When a position matures, the keeper calls `syncMaturities` so yield on remaining active positions can continue accruing. This accounting update is permissionless and requires no HODLAR grant.
+
 The [Lark deposit bot](ops/lark/DEPOSITOR.md) uses an isolated test account to deposit 100–1,000 USDC or USDT every five minutes while capacity and test balances permit.
 
 To reproduce the dashboard image, run these commands from the repository root after compiling the vault.
