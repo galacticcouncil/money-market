@@ -10,10 +10,12 @@
 !ops/policy.mjs
 !ops/web/index.html
 !ops/web/board.js
+!ops/web/batch.js
 !ops/web/style.css
 !ops/web/assets/*.woff2
 !ops/web/assets/Geist-OFL.txt
 !ops/web/assets/hydration.svg
 !ops/lark/server.mjs
+!ops/lark/batch.mjs
 !ops/lark/insights.mjs
 !ops/lark/prime.mjs

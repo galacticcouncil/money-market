@@ -7,6 +7,7 @@ import { createPublicClient, http, keccak256 } from 'viem'
 import { board } from '../board.mjs'
 import { run } from '../bot.mjs'
 import { examples } from '../examples.mjs'
+import { batches } from './batch.mjs'
 import { insights } from './insights.mjs'
 import { directReview, primePermission } from './prime.mjs'
 
@@ -107,9 +108,9 @@ setInterval(async () => {
     if (error.code !== 'ENOENT') console.error('Board analytics unavailable')
   }
 }, 750)
-const server = board({ STATE_DIR: dir }, api, undefined, deployment, analysis)
+const server = board({ STATE_DIR: dir }, api, undefined, deployment, analysis, batches(api, client, params))
 server.requestTimeout = 15000
 server.headersTimeout = 10000
-server.listen(8080, '0.0.0.0')
+server.listen(Number(process.env.PORT || 8080), process.env.HOST || '0.0.0.0')
 const mode = { finalized: deployment.finalized }
 await Promise.all([run('manager', manager, mode), run('pauser', options, mode)])

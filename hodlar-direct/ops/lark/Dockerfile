@@ -15,9 +15,9 @@ LABEL org.opencontainers.image.revision=${VCS_REF} \
 COPY --from=build /app/ops/node_modules ./node_modules
 COPY --from=build /tmp/abi.json /app/out/HODLARVault.sol/HODLARVault.json
 COPY ops/board.mjs ops/bot.mjs ops/examples.mjs ops/hydration.mjs ops/observe.mjs ops/policy.mjs ./
-COPY ops/web/index.html ops/web/board.js ops/web/style.css ./web/
+COPY ops/web/index.html ops/web/board.js ops/web/batch.js ops/web/style.css ./web/
 COPY ops/web/assets/ ./web/assets/
-COPY ops/lark/server.mjs ops/lark/insights.mjs ops/lark/prime.mjs ./lark/
+COPY ops/lark/server.mjs ops/lark/batch.mjs ops/lark/insights.mjs ops/lark/prime.mjs ./lark/
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=20s --timeout=5s --start-period=90s --retries=4 \

@@ -2,6 +2,7 @@ import { formatUnits, parseAbi } from 'viem'
 import { hollar, stables } from '../hydration.mjs'
 import { events, observe, seconds } from '../observe.mjs'
 import { choose, same } from '../policy.mjs'
+import { readLoop } from './batch.mjs'
 
 // The first sync accounted for yield earned before the test vault opened.
 // Use its closing NAV as the baseline, excluding that one-off revaluation.
@@ -155,9 +156,11 @@ export function insights(client, risk, env, review) {
           && !manager.proposal && !pauser.snapshot.paused
           && [s, pauser.snapshot].every(x => Math.abs(Date.now() / 1000 - x.time) <= 90)
         const account = s.positions.find(p => p.id === 2)?.account
-        const [stats, direct, holdings] = await Promise.all([
+        const loopAccount = s.positions.find(p => p.id === 1)?.account
+        const [stats, direct, loop, holdings] = await Promise.all([
           returns(s).catch(() => null),
           review ? review(s, clear).catch(() => null) : null,
+          loopAccount ? readLoop(client, loopAccount, BigInt(s.block)).catch(() => null) : null,
           account && Promise.all(markets.map(async ({ symbol, receipt }) => ({
             symbol: 'H' + symbol,
             units: formatUnits(await client.readContract({ address: receipt, abi: readAbi,
@@ -171,7 +174,7 @@ export function insights(client, risk, env, review) {
               old.expectedSequence !== order.expectedSequence)
             quotes.delete(hash)
         if (order && order.deadline > Date.now() / 1000) quotes.set(order.hash, order)
-        current = { hash: s.hash, block: s.block, stats, direct, advice, holdings }
+        current = { hash: s.hash, block: s.block, stats, direct, advice, loop, holdings }
       } finally {
         running = false
       }

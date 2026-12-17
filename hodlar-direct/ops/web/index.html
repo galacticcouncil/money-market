@@ -103,11 +103,32 @@
               from the current compounded holder rate.</p>
           </details>
         </article>
+        <article id="batch" aria-labelledby="batchTitle" hidden>
+          <div class="row">
+            <h2 id="batchTitle">Batch</h2>
+            <span id="batchState" class="tag" role="status"></span>
+          </div>
+          <div id="batchSteps"></div>
+          <p id="batchError" class="notice" role="alert" hidden></p>
+          <div id="batchResult" hidden>
+            <p id="batchNote"></p>
+            <p class="muted" id="batchHash"></p>
+            <details>
+              <summary>Inspect call data</summary>
+              <pre id="batchCall"></pre>
+            </details>
+          </div>
+          <div class="group">
+            <button id="simulate">Simulate batch</button>
+            <a id="batchOpen" class="button" target="_blank" rel="noopener noreferrer" hidden>Copy call and open Hydration ↗</a>
+            <button class="light" id="batchClear">Clear</button>
+          </div>
+        </article>
         <div class="grid">
           <article>
             <div class="row">
               <h2>Capital allocation</h2>
-              <span class="muted">USD equivalent</span>
+              <span class="muted" id="allocationHint">USD equivalent</span>
             </div>
             <div id="allocation"></div>
             <div class="bucket">
@@ -197,6 +218,30 @@
       </section>
       <footer id="footer"></footer>
     </main>
+    <dialog id="composer" aria-labelledby="composerTitle">
+      <form method="dialog"><button class="icon" aria-label="Close">✕</button></form>
+      <p id="composerSource" class="eyebrow"></p>
+      <h2 id="composerTitle"></h2>
+      <form id="composerForm">
+        <fieldset id="choices"><legend>Action</legend><div></div></fieldset>
+        <div id="amountField">
+          <div class="row"><label for="amount" id="amountLabel">Amount</label><span class="muted" id="available"></span></div>
+          <div class="amount">
+            <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+            <span id="unit"></span>
+            <button type="button" class="light" data-share="50">Half</button>
+            <button type="button" class="light" data-share="100">Max</button>
+          </div>
+        </div>
+        <div id="sliderField" hidden>
+          <div class="row"><label for="slider" id="sliderLabel"></label><output id="sliderValue" for="slider"></output></div>
+          <input type="range" id="slider" />
+        </div>
+        <p id="composerNote"></p>
+        <p id="composerError" class="notice" role="alert" hidden></p>
+        <button id="addStep">Add to batch</button>
+      </form>
+    </dialog>
     <dialog id="transaction" aria-labelledby="operation">
       <form method="dialog"><button class="icon" aria-label="Close">✕</button></form>
       <p id="txTitle" class="eyebrow">Unsigned transaction</p>

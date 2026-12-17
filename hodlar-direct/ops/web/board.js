@@ -1,3 +1,5 @@
+import { composer } from './batch.js'
+
 const $ = (id) => document.getElementById(id)
 const text = (id, value) => {
   $(id).textContent = value
@@ -48,7 +50,21 @@ function line(where, label, value, note, i) {
   if (where === 'pauses') detail.className = 'tag ' + (value === 'Paused' ? 'warn' : 'ok')
   row.append(name, detail)
   $(where).append(row)
+  return row
 }
+// Turn a portfolio row into a button that opens its available actions.
+function pick(row, id, onclick, expanded) {
+  const button = node('button', undefined, 'line pick')
+  button.type = 'button'
+  button.dataset.pick = id
+  if (expanded !== undefined) button.setAttribute('aria-expanded', String(expanded))
+  button.append(...row.childNodes)
+  button.onclick = onclick
+  row.replaceWith(button)
+  return button
+}
+const compose = composer({ $, text, fmt, node })
+let idleOpen = true
 
 let board,
   payload,
@@ -87,7 +103,7 @@ function drawRules() {
 async function refresh() {
   $('reviewSpot').hidden = true
   const response = await fetch('/api/state')
-  const { manager: m, pauser: p, operations, time, error, preview, deployment, insights } = await response.json()
+  const { manager: m, pauser: p, operations, time, error, preview, deployment, insights, composer: editable } = await response.json()
   $('warnings').replaceChildren()
   if (error) throw Error(error)
   if (deployment) {
@@ -163,20 +179,43 @@ async function refresh() {
     ? 'From ' + new Date(returns.since * 1000).toUTCString() + ' through block ' + fmt(s.block, 0)
       + ' · ' + fmt(returns.period * 100, 5) + '% over the period. Starts after the first BIL maturity sync.'
     : 'A verified NAV history of at least one hour is required.')
+  const focused = document.activeElement?.dataset?.pick
   $('allocation').replaceChildren()
+  if (editable) compose.update({ snapshot: s, view, deployment })
+  text('allocationHint', editable ? 'Select an asset to act on it' : 'USD equivalent')
+  const choose = (row, id) => editable && compose.can(id) && pick(row, id, () => compose.open(id))
   line('allocation', 'BIL', usd(s.bil), fmt(Number(s.locked) / 1e18) + ' shares pending redemption', 0)
-  line('allocation', 'Idle funds', usd(s.idle), usd(s.metrics.idleHollar) + ' in HOLLAR', 1)
-  if (Number(direct?.held) > 0) line('allocation', 'PRIME', direct.held, 'Vault units included in idle funds')
+  const idle = line('allocation', 'Idle funds', usd(s.idle), editable ? 'USDC, USDT, PRIME and HOLLAR' : usd(s.metrics.idleHollar) + ' in HOLLAR', 1)
+  if (editable) {
+    const nested = node('div', undefined, 'nested')
+    nested.id = 'idleAssets'
+    nested.hidden = !idleOpen
+    $('allocation').append(nested)
+    const header = pick(idle, 'idle', () => {
+      idleOpen = !idleOpen
+      nested.hidden = !idleOpen
+      header.setAttribute('aria-expanded', String(idleOpen))
+    }, idleOpen)
+    header.setAttribute('aria-controls', nested.id)
+    for (const [symbol, address] of [['USDC', '15'], ['USDT', '17'], ['PRIME', '2b']])
+      choose(line(nested.id, symbol, fmt(Number(s.metrics['idle:0x' + '1'.padStart(32, '0') + address.padStart(8, '0')] ?? 0) / 1e6)), symbol)
+    line(nested.id, 'HOLLAR', fmt(Number(s.metrics.idleHollar) / 1e18))
+  } else if (Number(direct?.held) > 0) line('allocation', 'PRIME', direct.held, 'Vault units included in idle funds')
   for (const { symbol, units } of view?.holdings || []) {
-    if (Number(units) > 0) line('allocation', symbol, fmt(Number(units), 4), 'Units held in account #2')
+    if (Number(units) > 0) choose(line('allocation', symbol, fmt(Number(units), 4), 'Units held in account #2'), symbol)
   }
   s.positions
     .filter((pos) => pos.id)
     .forEach((pos, i) => {
       const health =
         BigInt(pos.health) > 10n ** 40n ? 'No debt' : 'Health ' + fmt(Number(pos.health) / 1e18, 3)
-      line('allocation', pos.kind + ' #' + pos.id, usd(pos.value), short(pos.account) + ' · ' + health, i + 2)
+      const loop = pos.kind === 'Looper' && view?.loop
+      const row = line('allocation', pos.kind === 'Looper' ? 'PRIME loop' : pos.kind + ' #' + pos.id, usd(pos.value),
+        pos.kind === 'Looper' && BigInt(pos.account) === 0n ? 'Not opened'
+          : short(pos.account) + ' · ' + health + (loop ? ' · ' + fmt(Number(loop.leverage) / 1e18) + 'x · ' + loop.state : ''), i + 2)
+      if (loop && Number(loop.nav) > 0) choose(row, 'LOOP')
     })
+  if (focused) document.querySelector('[data-pick="' + focused + '"]')?.focus()
   text('debt', usd(s.metrics.debt) + ' / ' + usd(s.capacity))
   $('bucket').value = Number(s.metrics.debt) / Math.max(Number(s.capacity), 1)
   text('room', usd(s.metrics.room) + ' remaining mint capacity')

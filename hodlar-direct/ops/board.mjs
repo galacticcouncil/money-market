@@ -9,6 +9,7 @@ import { connect, feeds, hollar, multisig, receipt } from './hydration.mjs'
 const files = {
   '/': ['index.html', 'text/html'],
   '/board.js': ['board.js', 'text/javascript'],
+  '/batch.js': ['batch.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'],
   '/assets/hydration.svg': ['assets/hydration.svg', 'image/svg+xml'],
   '/assets/Geist-OFL.txt': ['assets/Geist-OFL.txt', 'text/plain'],
@@ -104,7 +105,7 @@ export function prepare(input, state, time = clock()) {
   return { kind, policy, transaction, decoded: decodeFunctionData({ abi, data }) }
 }
 
-export function board(env, api, preview, deployment, analysis) {
+export function board(env, api, preview, deployment, analysis, compose) {
   const time = () => preview?.manager.snapshot.time ?? clock()
   function read(name) {
     if (preview) return preview[name]
@@ -169,12 +170,12 @@ export function board(env, api, preview, deployment, analysis) {
           }
         }
         const insights = analysis ? await analysis.read(manager, pauser) : preview?.insights
-        return res.end(json({ manager, pauser, operations, time: time(), preview: !!preview, deployment, insights }))
+        return res.end(json({ manager, pauser, operations, time: time(), preview: !!preview, deployment, insights, composer: !!compose }))
       }
       // Stateless encoder only. No signing, mutable configuration or RPC submission endpoint.
       if (
         req.method === 'POST' &&
-        req.url === '/api/prepare' &&
+        (req.url === '/api/prepare' || (compose && req.url === '/api/batch')) &&
         req.headers['content-type'] === 'application/json'
       ) {
         const chunks = []
@@ -184,7 +185,9 @@ export function board(env, api, preview, deployment, analysis) {
           if (size > 65536) throw Error('Request too large')
           chunks.push(chunk)
         }
-        const result = prepare(JSON.parse(Buffer.concat(chunks)), read('manager'), time())
+        const input = JSON.parse(Buffer.concat(chunks))
+        if (req.url === '/api/batch') return res.end(json({ deployment, ...(await compose(input.steps)) }))
+        const result = prepare(input, read('manager'), time())
         if (preview && result.transaction) return res.end(json({ preview: true, decoded: result.decoded }))
         if (deployment && result.transaction) result.deployment = deployment
         if (api && result.transaction) result.multisig = multisig(api, result.transaction)
