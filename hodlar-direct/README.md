@@ -1,0 +1,90 @@
+# HODLAR Direct
+
+HODLAR is an 18-decimal, transferable claim on HOLLAR. The vault accrues the fixed rate, holds the treasury's BIL position and manages the other strategies. The board controls its agent through a manager multisig. A separate watcher can stop deposits, claims or management independently.
+
+**Review build.** No production addresses for the new contracts or council, approved launch economics, signing keys or live mandate are included. See [the BIL-first launch proposal and rehearsal](LAUNCH.md).
+
+## Build and test
+
+Run from the repository root with Foundry v1.5.1 and Node 22.13 or later. This profile uses solc 0.8.28, London, IR and 200 optimizer runs, with separate output and cache directories. The operations tools load the compiled vault ABI.
+
+```sh
+git submodule update --init --depth 1 \
+  bil-vault/lib/forge-std bil-vault/lib/openzeppelin-contracts \
+  bil-vault/lib/openzeppelin-contracts-v5 \
+  bil-vault/lib/openzeppelin-contracts-upgradeable-v5 looper/lib/solady
+export FOUNDRY_PROFILE=hodlar
+forge fmt --check hodlar-direct/src hodlar-direct/test hodlar-direct/script
+forge test -vv
+forge build --sizes --skip test script
+cd hodlar-direct/ops
+npm ci --ignore-scripts
+npm test
+```
+
+With `HYDRATION_RPC` set to an archive EVM HTTP endpoint, Forge also runs the pinned fork test. The [runtime rehearsal](LAUNCH.md#rehearsal) uses a local Hydration chain for precompiles, governance dispatch and bot transactions. Build the full artifacts with `forge build` before running the rehearsal, including the proxy used by the deployment script.
+
+## Contract review map
+
+| Component | Authority and accounting |
+| --- | --- |
+| [HODLARToken](src/HODLARToken.sol) | ERC-20 with permit. Only the vault mints or burns. Requests escrow shares and claims burn them. |
+| [HODLARVault](src/HODLARVault.sol) | UUPS proxy. Active obligations compound continuously at the configured APR. The price is active obligations divided by active shares, initially 1. Queued claims stop earning. |
+| [Mandates](src/Mandates.sol) | Roles, three pause bits, policy commitments, operator grants and a sequence for expiring approvals. |
+| [Registry](src/Registry.sol) | Linked library. Creates the token and account beacon. Records configuration, virtual collateral and exact automation limits. |
+| [Operations](src/Operations.sol) | Linked library. Executes typed operations against configured venues. There is no arbitrary recipient, route or call target in a batch. |
+| [StrategyAccount](src/StrategyAccount.sol) and [Trade](src/Trade.sol) | One vault-controlled beacon proxy per isolated market account. Swaps and liquidity operations use configured routes, an oracle floor rounded up and a balance-delta check. |
+
+**Entry and exit.** Allowed non-yielding stables enter at par. Deposits check the total of active and queued obligations against the cap. A HOLLAR deposit pulls at most current facilitator debt. The minimum applies to the submitted amount before that clip, and `minHodlarOut` protects the depositor. Issuance and requests round down using the unrounded ratio. A request records the owner, shares, HOLLAR owed and a fixed claim time. Anyone can submit a claim. Only the owner receives funds. Insufficient bucket room reverts the entire claim, preserving the request for retry.
+
+**Settlement.** Idle HOLLAR pays claims first. The vault mints the shortfall through its own HOLLAR bucket. Permissionless `settle`, deposits and each step of a batch burn idle HOLLAR against outstanding debt. The bucket is the source of truth for debt. A deposit cap does not guarantee immediate exit liquidity.
+
+**Strategies.** ID 0 holds idle assets and BIL, including the redemption queue. ID 1 in the proposal opens a vault-owned PRIME Looper position. It can take multiple intents for funds to return. ID 2 holds the stable-pool LP account. The vault can claim configured market rewards on behalf of an authorized account or sweep allowed loose rewards back to itself. Virtual jsHOLLAR collateral is reserved for later loop accounts. Enabling it requires separate governance action. A removed account can be re-registered. Review its balances, live orders and debt before removal.
+
+| Role | What it can do |
+| --- | --- |
+| ADMIN | Set terms and strategies, seed, issue at a governance valuation outside public gates, transfer treasury profit, administer ordinary roles and unpause. Profit and backing require off-chain review. |
+| UPGRADER | Replace the vault implementation or account beacon implementation. This role administers itself. |
+| GUARDIAN | Pause, unpause, rotate pausers, remove operators and revoke managers. |
+| PAUSER | Set one or more pause bits. Deposits use 1, claims 2 and batches 4. Requests and settlement remain available. |
+| MANAGER | Execute configured batches, adopt policy and assign or revoke operators. A manager can act manually outside agent rules. |
+| Operator | Execute only within the granting manager's current scope. Revoking the manager or changing its policy expires its delegations. |
+
+## Run the services
+
+Work in `hodlar-direct/ops`. Create a local deployment record with `vault`, `manager`, `operator` as EVM addresses and `block` as the vault deployment height. The operator must be a dedicated address. The example generator refuses to replace existing files.
+
+```sh
+node examples.mjs deploy.local.json
+RISK_FILE=state/pauser-risk.json RPC_URL="$PAUSER_RPC" npm run pauser -- --once
+RISK_FILE=state/manager-risk.json MANDATE_FILE=state/mandate.json RPC_URL="$MANAGER_RPC" npm run manager -- --once
+WS_URL="$HYDRATION_WS" npm run board
+```
+
+Omit `--once` to poll continuously. The sample limits, price inventory and permissions are rehearsal inputs. Review each service's configuration independently before enabling it. Give the bots separate hosts or processes, credentials, RPC providers and persistent state. Use `STATE_DIR` per process and give the board read access to the matching `MANAGER_DIR/manager.json` and `PAUSER_DIR/pauser.json`. All default to `state`. Keep one writer per checkpoint and restart after changing files.
+
+The board listens on [127.0.0.1:8787](http://127.0.0.1:8787) by default. Use a private tunnel or an authenticated reverse proxy for remote access. The server serves local files and prepares unsigned transactions. Keep signing keys out of its environment. With a Hydration `WS_URL` the download includes the SCALE inner call and its hash. The signing app supplies the actual multisig signers, threshold, timepoint and weight. Without that URL the board exports EVM calldata only.
+
+### Board workflow
+
+1. **Agree on the mandate.** The Strategy tab edits the policy and each automatic flag. Validate and download it. Review amounts, venue IDs, trigger conditions, cooldowns and the displayed policy hash. The hash is Keccak-256 of UTF-8 compact JSON after strict ordered schema parsing in [policy.mjs](ops/policy.mjs). It covers the chain, vault, manager, operator, title, validity and ordered rules.
+2. **Adopt it.** Export `setMandate` and approve it with the manager multisig. Load the same JSON into the manager service and restart it. Any mismatch prevents proposals. Adoption clears previous delegations.
+3. **Review a proposal.** The agent checks all conditions and cooldowns, selects an eligible rule and simulates the call. The board reconstructs its bytes and checks the proposal ID, policy, snapshot age, sequence and expiry. Compare the decoded batch and hash in the signing app before approving. The vault rejects a stale sequence, changed policy or expired plan. Changes in market conditions alone do not invalidate already exported bytes. Recheck them at signing.
+4. **Optionally delegate.** The sample policy starts entirely manual. After adoption, use Grant scope to approve `setAutomation` separately. It binds the operator to each strategy ID, exact ordered operations including amounts, and cooldown. An automatic flag alone grants nothing. Update both observers' expected caller/action lists before activation. A separate, broader `setOperator` function exists for manual delegation. The board never uses it for the bot.
+5. **Stop automation.** Revoke the operator through the multisig or guardian. This remains available during a batch pause. Pausing management stops all batches. Simply stopping the bot leaves its on-chain grant intact.
+
+Amounts and metric thresholds are decimal strings in atomic units. Debt, bucket room, obligations, idle HOLLAR, BIL, position values and health factors use 18 decimals. `idle:0x…` uses that token's decimals and lowercase address. `backingBps` uses basis points. The policy supports exact typed operations from [Types.sol](src/Types.sol), with AND conditions using `gte` and `lte`. Example rules collect matured BIL and swap a fixed stable tranche when debt and inventory permit.
+
+### Inference and signing
+
+Without inference the first eligible rule wins. To rank eligible actions, set `INFERENCE_URL` to a trusted chat-completions endpoint and set `INFERENCE_MODEL`. `INFERENCE_TOKEN` is optional. The endpoint receives portfolio metrics and eligible rules. Its only accepted output is a JSON object with `id` and `reason`. A null ID abstains. Extra fields, an unknown rule, a failed request or a reverted simulation suppress execution. The model cannot set transaction fields.
+
+Both services default to unsigned operation. Only `BROADCAST=yes` in the relevant process enables signing, with `OPERATOR_KEY` for the manager bot or `PAUSER_KEY` for the watcher. Inject a dedicated, funded key from a secret store. The manager multisig never supplies a key. The services check signer roles and require the expected receipt event. A nonempty `DISABLE_AUTOMATION` also disables the operator signer. The bot checks market conditions off chain. A compromised operator could still execute its granted batches at permitted intervals while those conditions are false.
+
+### Independent monitoring and incident response
+
+[observe.mjs](ops/observe.mjs) pins valuation reads to each observed block. It values loose inventory, market collateral less borrowing and virtual collateral, Looper NAV and BIL shares including unsettled requests and claimable HOLLAR. Net value deducts facilitator debt. Loss checks compare changes in surplus after liabilities. The inventory assumes eight-decimal USD prices and HOLLAR at par. Exclude market receipts already counted as collateral from loose inventory. Reassess feeds, non-collateral balances, incentives and accounting before adding any venue.
+
+The pauser checks stable pegs, debt, health, backing, caller/action permissions, rolling losses and operation counts. A valuation failure requests a deposit and batch pause. Multiple batches in one block trigger a conservative management pause because only end-of-block storage is visible. The watcher is reactive. A stopped service, stale RPC or failed transaction cannot protect the vault. Monitor checkpoint age, errors, incident logs, receipts and signer balances independently.
+
+On startup the bots reconstruct outstanding BIL requests and cooldowns from logs. A missing checkpoint or a reorg starts a new loss window. Preserve checkpoints and review gaps before re-enabling signing. For an incident, pause affected functions, remove suspect grants, reconcile event logs and balances, and obtain guardian or admin approval to unpause. Neither bot unpauses.
