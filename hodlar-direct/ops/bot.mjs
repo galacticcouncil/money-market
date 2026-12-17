@@ -1,0 +1,281 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { createPublicClient, createWalletClient, encodeFunctionData, http, parseEventLogs } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import {
+  abi,
+  actions,
+  choose,
+  commitment,
+  controls,
+  eligible,
+  json,
+  mandateSchema,
+  plan,
+  riskSchema,
+  role,
+  same,
+} from './policy.mjs'
+import { assess, batches, events, observe, permits, seconds } from './observe.mjs'
+
+const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const now = () => Math.floor(Date.now() / 1000)
+function save(file, value) {
+  const temp = file + '.' + process.pid
+  writeFileSync(temp, json(value), { mode: 0o600 })
+  renameSync(temp, file)
+}
+
+export async function propose(mandate, snapshot, executions, prior, env, simulate) {
+  const rules = eligible(mandate, snapshot, executions)
+  const reusable =
+    prior &&
+    prior.sequence.toString() === snapshot.sequence.toString() &&
+    prior.deadline > snapshot.time &&
+    prior.policy === commitment(mandate)
+  const rule = reusable && rules.find((r) => r.id === prior.rule.id)
+  const selection = rule
+    ? { rule, reason: prior.reason, source: prior.source }
+    : await choose(rules, snapshot, env)
+  if (!selection) return null
+  const proposed = plan(
+    mandate,
+    selection.rule,
+    rule ? { ...snapshot, time: prior.deadline - mandate.validitySeconds } : snapshot
+  )
+  if (proposed.deadline <= now()) throw Error('Proposal expired')
+  await simulate(proposed)
+  return { ...selection, ...proposed, policy: commitment(mandate) }
+}
+
+async function signer(client, url, type, risk, mandate, env) {
+  if (env.BROADCAST !== 'yes' || (type === 'manager' && env.DISABLE_AUTOMATION)) return null
+  const account = privateKeyToAccount(env[type === 'pauser' ? 'PAUSER_KEY' : 'OPERATOR_KEY'])
+  const has = (name) =>
+    client.readContract({
+      address: risk.vault,
+      abi,
+      functionName: 'hasRole',
+      args: [name === 'ADMIN' ? '0x' + '00'.repeat(32) : role(name), account.address],
+    })
+  if (type === 'manager' && !same(account.address, mandate.operator)) throw Error('Wrong operator key')
+  const checkRoles = async () => {
+    const [pauser, ...privileged] = await Promise.all(
+      ['PAUSER', 'ADMIN', 'UPGRADER', 'GUARDIAN', 'MANAGER'].map(has)
+    )
+    if (pauser !== (type === 'pauser')) throw Error('Invalid pauser assignment')
+    if (privileged.some(Boolean)) throw Error('Privileged bot signer refused')
+  }
+  await checkRoles()
+  const wallet = createWalletClient({
+    transport: http(url),
+    account,
+    chain: {
+      id: risk.chainId,
+      name: 'Hydration',
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: { default: { http: [url] } },
+    },
+  })
+  return async (data) => {
+    await checkRoles()
+    const tx = { account, to: risk.vault, data }
+    await client.call(tx)
+    const gas = await client.estimateGas(tx)
+    const hash = await wallet.sendTransaction({
+      ...tx,
+      gas: (gas * 12n) / 10n,
+      type: 'legacy',
+      gasPrice: await client.getGasPrice(),
+    })
+    console.log(json({ submitted: hash }))
+    const receipt = await client.waitForTransactionReceipt({ hash, timeout: 90000 })
+    const logs = parseEventLogs({ abi, logs: receipt.logs.filter((l) => same(l.address, risk.vault)) })
+    const event = type === 'pauser' ? 'Paused' : 'BatchExecuted'
+    if (receipt.status !== 'success' || !logs.some((l) => l.eventName === event))
+      throw Error('Missing receipt event ' + hash)
+    return hash
+  }
+}
+
+async function pause(client, risk, mask, send) {
+  if (!mask) return null
+  const paused = await client.readContract({ address: risk.vault, abi, functionName: 'paused' })
+  const needed = mask & ~paused
+  if (!needed) return null
+  const data = encodeFunctionData({ abi, functionName: 'pause', args: [needed] })
+  return { mask: needed, data, hash: send ? await send(data) : null }
+}
+
+export async function run(type, env = process.env) {
+  if (!['manager', 'pauser'].includes(type)) throw Error('Select manager or pauser')
+  const risk = riskSchema.parse(read(env.RISK_FILE))
+  const manager = type === 'manager'
+  const mandate = manager && mandateSchema.parse(read(env.MANDATE_FILE))
+  if (manager && (!same(mandate.vault, risk.vault) || mandate.chainId !== risk.chainId))
+    throw Error('Policy domain mismatch')
+  if (!env.RPC_URL) throw Error('Set RPC_URL')
+  const client = createPublicClient({
+    transport: http(env.RPC_URL, { batch: { batchSize: 30 }, timeout: 10000 }),
+    cacheTime: 0,
+  })
+  const dir = resolve(env.STATE_DIR || 'state')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const file = resolve(dir, type + '.json')
+  const domain = { chainId: risk.chainId, vault: risk.vault, startBlock: risk.startBlock }
+  let state
+  try {
+    state = read(file)
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e
+    state = { domain, executions: {}, history: [], queue: [], activity: [] }
+  }
+  if (json(state.domain) !== json(domain)) throw Error('Wrong checkpoint domain')
+  if ((await client.getChainId()) !== risk.chainId) throw Error('Wrong chain')
+  const send = await signer(client, env.RPC_URL, type, risk, mandate, env)
+  const once = process.argv.includes('--once')
+  const publish = (patch) => {
+    state = { ...state, ...patch, updated: now(), broadcast: !!send }
+    save(file, state)
+  }
+  do {
+    try {
+      if ((await client.getChainId()) !== risk.chainId) throw Error('Wrong chain')
+      const head = await client.getBlock()
+      const height = Number(head.number)
+      if (Math.abs(now() - seconds(head.timestamp)) > risk.maxAgeSeconds) throw Error('Stale RPC')
+      if (height < risk.startBlock || height < (state.cursor ?? 0)) throw Error('RPC behind checkpoint')
+      if (state.cursor) {
+        const last = await client.getBlock({ blockNumber: BigInt(state.cursor) })
+        if (last.hash !== state.hash) {
+          // Rebuild receipts after a reorg. No decision from an orphaned checkpoint survives.
+          publish({
+            cursor: null,
+            proposal: null,
+            executions: {},
+            history: [],
+            queue: [],
+            activity: [],
+            snapshot: null,
+          })
+        }
+      }
+      if (!state.cursor) {
+        // Bootstrap the BIL queue and cooldowns. Historical logs are not actionable alerts.
+        let queue = new Set()
+        const executions = {}
+        for (let from = risk.startBlock; from < height; from += 1000) {
+          const logs = await events(client, risk.vault, from, Math.min(height - 1, from + 999))
+          for (const { eventName, args, blockNumber } of logs) {
+            if (eventName === 'BilQueued') queue.add(String(args.requestId))
+            if (manager && eventName === 'BatchExecuted')
+              executions[args.strategyId + '/' + args.opsHash] = blockNumber
+          }
+        }
+        for (const k in executions)
+          executions[k] = seconds((await client.getBlock({ blockNumber: executions[k] })).timestamp)
+        state.queue = [...queue]
+        state.executions = executions
+      }
+      for (let n = state.cursor ? state.cursor + 1 : height; n <= height; n++) {
+        const block = n === height ? head : await client.getBlock({ blockNumber: BigInt(n) })
+        if (state.cursor && state.hash !== block.parentHash) throw Error('Reorg during scan')
+        const logs = await events(client, risk.vault, n, n)
+        const activity = batches(logs)
+        const queue = [
+          ...state.queue,
+          ...logs.filter((l) => l.eventName === 'BilQueued').map((l) => String(l.args.requestId)),
+        ]
+        let snapshot
+        try {
+          snapshot = await observe(client, risk, block, queue, mandate)
+        } catch (e) {
+          // Lost valuation visibility. Never freeze exits just because a price source failed.
+          if (!manager) publish({ pause: await pause(client, risk, 5, send) })
+          throw e
+        }
+        if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash)
+          throw Error('Block changed during observation')
+        const { mask, flags, history } = assess(risk, snapshot, activity, state.history)
+        const executions = { ...state.executions }
+        for (const b of activity) executions[b.strategyId + '/' + b.opsHash] = snapshot.time
+        const update = {
+          snapshot,
+          cursor: n,
+          hash: block.hash,
+          history,
+          queue: snapshot.pending,
+          flags,
+          executions,
+          error: null,
+          activity: [...activity.map((b) => ({ ...b, block: n })), ...state.activity].slice(0, 30),
+        }
+        if (!manager) {
+          const tx = await pause(client, risk, mask, send)
+          if (flags.length) {
+            update.incident = { block: n, flags, tx }
+            console.error(json(update.incident))
+          }
+          update.pause = tx
+        } else {
+          update.operator = mandate.operator
+          update.manager = mandate.manager
+          update.policy = commitment(mandate)
+          update.document = mandate
+          update.grantedActions = actions.filter((_, n) => snapshot.scope.opMask & (1n << BigInt(n)))
+          update.controls = controls(mandate, snapshot.sequence)
+          update.proposal = null
+          if (!mask && n === height && Math.abs(now() - snapshot.time) <= risk.maxAgeSeconds) {
+            const proposal = await propose(
+              mandate,
+              snapshot,
+              executions,
+              state.proposal,
+              env,
+              ({ from, to, data }) => client.call({ account: from, to, data })
+            )
+            update.proposal = proposal
+            if (proposal?.authorized && send) {
+              if (
+                !permits(
+                  risk,
+                  mandate.operator,
+                  proposal.rule.strategyId,
+                  proposal.rule.ops.map((o) => o.action)
+                )
+              ) {
+                throw Error('Automatic batch outside manager risk permissions')
+              }
+              if (Number((await client.getBlock()).number) !== n)
+                throw Error('Re-evaluate at new head before signing')
+              update.executed = { id: proposal.id, hash: await send(proposal.data) }
+              update.proposal = null
+            }
+          }
+        }
+        publish(update)
+        if (update.proposal || once)
+          console.log(json({ type, block: n, flags, proposal: update.proposal?.id }))
+      }
+    } catch (e) {
+      // RPC exceptions may include endpoint credentials. Only expose the short diagnostic.
+      const error = String(e.shortMessage || e.message)
+        .split('\n')[0]
+        .replace(/https?:\/\/\S+/g, '[rpc]')
+        .slice(0, 180)
+      publish({ error, proposal: null })
+      console.error(type, error)
+      if (once) throw Error(error)
+    }
+    if (!once) await sleep(1500)
+  } while (!once)
+  return state
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  run(process.argv[2]).catch((e) => {
+    console.error(e.shortMessage || e.message)
+    process.exitCode = 1
+  })

@@ -1,0 +1,18 @@
+{
+  "shares": "292062753540941449153705",
+  "value": "312060067914576613714611",
+  "capacity": "10000000000000000000000",
+  "depositCap": "500000000000000000000000",
+  "minAmount": "1000000000000000000",
+  "assetId": 2222,
+  "existentialDeposit": "20000000000000000",
+  "fixedAPRBps": 500,
+  "slippageBps": 50,
+  "looperSlippageBps": 200,
+  "maxLeverage": "3000000000000000000",
+  "minHf": "1150000000000000000",
+  "stepHf": "1060000000000000000",
+  "feeReserve": "5000000000000",
+  "minIntentDebt": "1000000000000000000",
+  "minIntentAToken": "1000000"
+}
