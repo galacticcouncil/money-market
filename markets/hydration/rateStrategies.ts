@@ -136,3 +136,18 @@ export const rateStrategyStables80: IInterestRateStrategyParams = {
   optimalStableToTotalDebtRatio: parseUnits("0.2", 27).toString(),
 };
 
+// USDC / USDT (native and Wormhole): 1 % base, 8 % at the 85 % kink, 25 % at full utilisation
+// (slope1 = 8 - 1, slope2 = 25 - 8). Replaces rateStrategyStables80 (2 / 6 / 64 @ 80 %), whose
+// rate jumped by 2.9 points per point of utilisation past the kink. EURC stays on Stables80.
+export const rateStrategyStables85: IInterestRateStrategyParams = {
+  name: "rateStrategyStables85",
+  optimalUsageRatio: parseUnits("0.85", 27).toString(),
+  baseVariableBorrowRate: parseUnits("0.01", 27).toString(),
+  variableRateSlope1: parseUnits("0.07", 27).toString(),
+  variableRateSlope2: parseUnits("0.17", 27).toString(),
+  stableRateSlope1: parseUnits("0.005", 27).toString(),
+  stableRateSlope2: parseUnits("0.6", 27).toString(),
+  baseStableRateOffset: parseUnits("0.01", 27).toString(),
+  stableRateExcessOffset: parseUnits("0.08", 27).toString(),
+  optimalStableToTotalDebtRatio: parseUnits("0.2", 27).toString(),
+};

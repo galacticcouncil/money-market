@@ -8,6 +8,7 @@ import {
   rateStrategyPRIME,
   rateStrategyStables,
   rateStrategyStables80,
+  rateStrategyStables85,
 } from "./rateStrategies";
 
 const supplyCap = "12000000";
@@ -16,7 +17,7 @@ const debtCeiling = "0";
 const reserveFactor = "2000";
 
 export const strategyUSDC: IReserveParams = {
-  strategy: rateStrategyStables80,
+  strategy: rateStrategyStables85,
   baseLTVAsCollateral: "8000",
   liquidationThreshold: "9000",
   liquidationBonus: "10300",
