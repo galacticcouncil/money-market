@@ -329,6 +329,8 @@ async function prepare(kind) {
     return result.document
   }
   payload = result
+  $('openApp').hidden = true
+  $('openApp').removeAttribute('href')
   $('save').hidden = $('copy').hidden = !!result.preview
   text('txTitle', result.preview ? 'Preview only' : 'Unsigned transaction')
   $('signNote').hidden = !!result.preview
@@ -350,7 +352,12 @@ async function reviewSpot(previous, deployment) {
   text('operation', order.input + ' USDC → ' + order.output + ' PRIME')
   text('signNote', 'Review the native utility.batchAll call. It sets a one-use mandate, buys PRIME, then clears the mandate. ' +
     'No loop or delegation. The output is simulated. The oracle floor changes at execution. Expires ' +
-    new Date(order.deadline * 1000).toUTCString() + '.')
+    new Date(order.deadline * 1000).toUTCString() + '. Connect Alice in Hydration to review and sign on Lark 0.')
+  const app = new URL('/submit-transaction', deployment.appOrigin)
+  app.searchParams.set('rpc', 'lark0')
+  app.hash = 'hodlar=' + order.hash
+  $('openApp').href = app.href
+  $('openApp').hidden = false
   text('payload', pretty(payload))
   text('copy', 'Copy SCALE call')
   $('save').hidden = $('copy').hidden = $('signNote').hidden = false

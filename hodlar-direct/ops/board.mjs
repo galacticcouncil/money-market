@@ -144,7 +144,8 @@ export function board(env, api, preview, deployment, analysis) {
         return res.end(readFileSync(new URL('./web/' + file, import.meta.url)))
       }
       res.setHeader('Content-Type', 'application/json')
-      if (req.method === 'GET' && path === '/api/state') {
+      const quote = path.match(/^\/api\/prime\/(0x[0-9a-f]{64})$/)
+      if (req.method === 'GET' && (path === '/api/state' || (quote && deployment?.appOrigin && analysis && !preview))) {
         const manager = read('manager')
         const pauser = read('pauser')
         if (
@@ -154,6 +155,12 @@ export function board(env, api, preview, deployment, analysis) {
             manager.domain.chainId !== pauser.domain.chainId)
         )
           throw Error('Different observer domains')
+        if (quote) {
+          res.setHeader('Access-Control-Allow-Origin', deployment.appOrigin)
+          const order = await analysis.primeCall(quote[1], manager, pauser)
+          if (!order) return res.writeHead(404).end()
+          return res.end(json({ ...order, genesis: deployment.genesis }))
+        }
         const operations = manager?.proposal?.rule.ops.map(describe)
         if (deployment) {
           for (const state of [manager, pauser]) {

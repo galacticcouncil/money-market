@@ -13,6 +13,7 @@ import { directReview, primePermission } from './prime.mjs'
 const deployment = {
   network: 'Lark 0',
   finalized: true,
+  appOrigin: 'https://deploy-preview-4237--edge-hydra-app.netlify.app',
   genesis: '0x781592e5a5fb24aa0662137f3675d78f6d214580c751f1ec02d0816ed0288269',
   revision: process.env.REVISION || 'local',
 }

@@ -141,6 +141,9 @@ export function adviser(env, select = choose) {
 export function insights(client, risk, env, review) {
   const returns = returnsReader(client, risk)
   const suggest = adviser(env)
+  // The deadline changes each block. Keep only the observer's own unexpired
+  // simulations so the signer receives the exact bytes reviewed on the board.
+  const quotes = new Map()
   let current, running = false
   return {
     async update(manager, pauser) {
@@ -162,6 +165,12 @@ export function insights(client, risk, env, review) {
           }))).catch(() => null),
         ])
         const advice = clear && (!review || (direct && !direct.pending)) ? await suggest(s) : null
+        const order = direct?.order
+        for (const [hash, old] of quotes)
+          if (!order || old.deadline <= Date.now() / 1000 || old.policy !== order.policy ||
+              old.expectedSequence !== order.expectedSequence)
+            quotes.delete(hash)
+        if (order && order.deadline > Date.now() / 1000) quotes.set(order.hash, order)
         current = { hash: s.hash, block: s.block, stats, direct, advice, holdings }
       } finally {
         running = false
@@ -179,6 +188,14 @@ export function insights(client, risk, env, review) {
         && !pauser.snapshot.paused && Math.abs(Date.now() / 1000 - pauser.snapshot.time) <= 90
       const direct = current.direct && !safe ? { ...current.direct, order: null } : current.direct
       return { ...current, direct, advice: safe ? current.advice : null }
+    },
+    async primeCall(hash, manager, pauser) {
+      if (!quotes.has(hash)) return null
+      const live = (await this.read(manager, pauser))?.direct
+      const order = quotes.get(hash)
+      if (!live?.active || !live.pending || !live.order || !order || order.deadline <= Date.now() / 1000) return null
+      const { call, deadline, vault, signer, input, output } = order
+      return { call, deadline, vault, signer, input, output }
     },
   }
 }
