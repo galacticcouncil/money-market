@@ -10,6 +10,7 @@
     "manager": "node bot.mjs manager",
     "pauser": "node bot.mjs pauser",
     "board": "node board.mjs",
+    "preview": "node board.mjs --preview",
     "launch": "node launch.mjs"
   },
   "dependencies": {

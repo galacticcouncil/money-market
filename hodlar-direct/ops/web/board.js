@@ -61,7 +61,7 @@ function drawRules() {
 
 async function refresh() {
   const response = await fetch('/api/state')
-  const { manager: m, pauser: p, time, error } = await response.json()
+  const { manager: m, pauser: p, operations, time, error, preview } = await response.json()
   $('warnings').replaceChildren()
   if (error) throw Error(error)
   const s = m?.snapshot || p?.snapshot
@@ -74,13 +74,18 @@ async function refresh() {
   const stale = Math.abs(time - s.time) > 90
   if (stale)
     warn('Old snapshot · ' + new Date(s.time * 1000).toUTCString() + '. Signing exports are restricted.')
-  if (m && !m.broadcast) warn('Manager is in proposal-only mode. Automatic transactions are disabled.')
-  if (!p?.broadcast) warn('Pauser is not broadcasting. A human must submit any pause.')
+  if (preview)
+    warn(
+      'Preview with simulated balances. Inspect the proposal and edit the mandate. Transaction exports are disabled.'
+    )
+  if (!preview && m && !m.broadcast)
+    warn('Manager is in proposal-only mode. Automatic transactions are disabled.')
+  if (!preview && !p?.broadcast) warn('Pauser is not broadcasting. A human must submit any pause.')
   for (const f of p?.flags || []) warn('Pauser · ' + f.reason)
   for (const f of m?.flags || []) warn('Manager · ' + f.reason)
   if (s.paused)
     warn('Paused · ' + ['Deposits', 'Claims', 'Batches'].filter((_, i) => s.paused & (1 << i)).join(', '))
-  text('network', 'Hydration · ' + domain.chainId)
+  text('network', preview ? 'Offline preview' : 'Hydration · ' + domain.chainId)
   text('block', 'Block ' + s.block.toLocaleString('en-US'))
   text('footer', 'Vault ' + domain.vault + '   ·   View at ' + new Date(s.time * 1000).toUTCString())
   text('nav', usd(s.nav))
@@ -128,9 +133,8 @@ async function refresh() {
   )
   if (q) {
     box.append(node('h3', q.rule.id), node('p', q.reason), node('small', 'Source · ' + q.source))
-    q.rule.ops.forEach((o) =>
-      line('suggestion', o.action, o.amount || 'All eligible', o.asset && short(o.asset) + ' · atomic units')
-    )
+    for (const { label, value, note } of operations)
+      line('suggestion', label, value, note?.replace(/0x[0-9a-f]{40}/gi, short))
     box.append(
       node('p', 'Strategy ' + q.rule.strategyId + ' · expires ' + new Date(q.deadline * 1000).toUTCString())
     )
@@ -213,6 +217,9 @@ async function prepare(kind) {
     return result.document
   }
   payload = result
+  $('save').hidden = $('copy').hidden = !!result.preview
+  text('txTitle', result.preview ? 'Preview only' : 'Unsigned transaction')
+  $('signNote').hidden = !!result.preview
   text('operation', result.decoded.functionName)
   text('payload', pretty(result))
   text('copy', result.multisig ? 'Copy SCALE call' : 'Copy EVM calldata')

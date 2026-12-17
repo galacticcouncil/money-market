@@ -243,6 +243,10 @@ article p {
 .recommend button {
   margin-top: auto;
 }
+#suggestion .line > span:last-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
 .recommend h3 {
   font-size: 22px;
   letter-spacing: -0.7px;

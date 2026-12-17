@@ -17,7 +17,8 @@ import {
   plan,
 } from '../policy.mjs'
 import { assess, batches, observe, permits, seconds } from '../observe.mjs'
-import { prepare } from '../board.mjs'
+import { describe, prepare } from '../board.mjs'
+import { preview } from '../preview.mjs'
 import { propose } from '../bot.mjs'
 import { activation, launch } from '../launch.mjs'
 import { examples } from '../examples.mjs'
@@ -58,6 +59,19 @@ const rule = mandate.rules[0]
 test('SCALE timestamps normalize without changing second-based RPCs', () => {
   assert.equal(seconds(1797464550000n), 1797464550)
   assert.equal(seconds(1797464550n), 1797464550)
+})
+
+test('offline preview uses a separate domain and a reviewable manual plan', () => {
+  const { manager: state } = preview()
+  assert.equal(state.domain.chainId, 31337)
+  assert.equal(state.proposal.authorized, false)
+  const [op] = state.proposal.rule.ops
+  assert.equal(describe(op).value, '100 USDC.wh')
+  assert.match(describe(op).note, /100000000 atomic units/)
+  assert.equal(describe({ ...op, asset: addr(123) }).value, '100000000 atomic units')
+  const input = { kind: 'approve', document: state.document, id: state.proposal.id }
+  assert.equal(prepare(input, state).decoded.functionName, 'executePlan')
+  assert.throws(() => prepare({ ...input, document: { ...state.document, chainId: 222222 } }, state))
 })
 
 test('a configured operator can only sign a batch covered by its risk inventory', () => {
@@ -145,7 +159,40 @@ test('inference cannot introduce a transaction, adjust amounts or choose an inel
   await assert.rejects(choose([rule], snapshot, env, mock({ ...answer, id: 'unknown' })))
   await assert.rejects(choose([rule], snapshot, env, mock({ ...answer, amount: 500 })))
   await assert.rejects(choose([rule], snapshot, env, async () => ({ ok: false, status: 503 })))
+  await assert.rejects(
+    choose([rule], snapshot, env, async () => ({
+      ok: true,
+      json: async () => ({
+        choices: [{ finish_reason: 'length', message: { content: JSON.stringify(answer) } }],
+      }),
+    })),
+    /Incomplete/
+  )
+  await choose([rule], snapshot, { ...env, INFERENCE_REASONING_EFFORT: 'none' }, async (url, options) => {
+    assert.equal(JSON.parse(options.body).reasoning_effort, 'none')
+    return mock(answer)()
+  })
+  await assert.rejects(choose([rule], snapshot, { ...env, INFERENCE_TIMEOUT_MS: '-1' }, mock(answer)))
+  assert.equal(
+    (await choose([rule], snapshot, { ...env, INFERENCE_TIMEOUT_MS: '120000' }, mock(answer))).rule,
+    rule
+  )
   assert.equal((await choose([rule], snapshot, {})).source, 'policy order')
+})
+
+test('a late selection is simulated again and discarded when its conditions cease to hold', async () => {
+  const seen = []
+  const simulate = async (p) => seen.push(p.id)
+  const prior = await propose(mandate, snapshot, {}, null, {}, simulate)
+  const next = { ...snapshot, time: snapshot.time + 6, block: snapshot.block + 1 }
+  const env = { INFERENCE_URL: 'unused' }
+  const kept = await propose(mandate, next, {}, prior, env, simulate)
+  assert.deepEqual(seen, [prior.id, prior.id])
+  assert.equal(kept.deadline, prior.deadline)
+  const empty = { ...next, metrics: { ...next.metrics, bilClaimable: 0n, debt: 0n } }
+  assert.equal(await propose(mandate, empty, {}, prior, env, simulate), null)
+  assert.equal(await propose(mandate, { ...next, paused: 4 }, {}, prior, env, simulate), null)
+  assert.equal(seen.length, 2)
 })
 
 test('board reconstitutes simulated bytes, rejects stale, changed and expired transactions', async () => {

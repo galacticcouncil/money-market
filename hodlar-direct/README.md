@@ -22,6 +22,15 @@ npm ci --ignore-scripts
 npm test
 ```
 
+**Try the board** with `npm run preview` from `hodlar-direct/ops` after the build above. Open [127.0.0.1:8787](http://127.0.0.1:8787), review the example proposal and change the automatic flags on the Strategy tab. Preview mode uses a synthetic portfolio and disables transaction export. It reads no RPC, bot checkpoint or key.
+
+<details>
+<summary>Board preview with simulated balances</summary>
+
+![Dashboard showing a fixed USDC tranche proposed for multisig review](docs/board-preview.png)
+
+</details>
+
 With `HYDRATION_RPC` set to an archive EVM HTTP endpoint, Forge also runs the pinned fork test. The [runtime rehearsal](LAUNCH.md#rehearsal) uses a local Hydration chain for precompiles, governance dispatch and bot transactions. Build the full artifacts with `forge build` before running the rehearsal, including the proxy used by the deployment script.
 
 ## Contract review map
@@ -78,6 +87,17 @@ Amounts and metric thresholds are decimal strings in atomic units. Debt, bucket 
 ### Inference and signing
 
 Without inference the first eligible rule wins. To rank eligible actions, set `INFERENCE_URL` to a trusted chat-completions endpoint and set `INFERENCE_MODEL`. `INFERENCE_TOKEN` is optional. The endpoint receives portfolio metrics and eligible rules. Its only accepted output is a JSON object with `id` and `reason`. A null ID abstains. Extra fields, an unknown rule, a failed request or a reverted simulation suppress execution. The model cannot set transaction fields.
+
+For a local Ollama server with Qwen3 8B, the following settings let the model load and keep its answer within the 300-token output budget.
+
+```sh
+export INFERENCE_URL=http://127.0.0.1:11434/v1/chat/completions
+export INFERENCE_MODEL=qwen3:8b
+export INFERENCE_TIMEOUT_MS=120000
+export INFERENCE_REASONING_EFFORT=none
+```
+
+The default timeout is 12,000 ms and the upper bound is 180,000 ms. Leave the optional effort field unset for servers that lack support. If the head changes during selection, the bot withholds the proposal and checks eligibility, permissions and simulation again on the next poll. The original expiry still applies. Use continuous mode for delayed responses.
 
 Both services default to unsigned operation. Only `BROADCAST=yes` in the relevant process enables signing, with `OPERATOR_KEY` for the manager bot or `PAUSER_KEY` for the watcher. Inject a dedicated, funded key from a secret store. The manager multisig never supplies a key. The services check signer roles and require the expected receipt event. A nonempty `DISABLE_AUTOMATION` also disables the operator signer. The bot checks market conditions off chain. A compromised operator could still execute its granted batches at permitted intervals while those conditions are false.
 

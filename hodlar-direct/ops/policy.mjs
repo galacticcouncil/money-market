@@ -253,10 +253,12 @@ export async function choose(rules, snapshot, env, request = fetch) {
   if (!rules.length) return null
   if (!env.INFERENCE_URL) return { rule: rules[0], reason: rules[0].rationale, source: 'policy order' }
   if (!env.INFERENCE_MODEL) throw Error('INFERENCE_MODEL required')
+  const timeout = positive.max(180000).parse(Number(env.INFERENCE_TIMEOUT_MS ?? 12000))
+  const effort = z.enum(['none', 'low', 'medium', 'high']).optional().parse(env.INFERENCE_REASONING_EFFORT)
   const response = await request(env.INFERENCE_URL, {
     method: 'POST',
     redirect: 'error',
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(timeout),
     headers: {
       'Content-Type': 'application/json',
       ...(env.INFERENCE_TOKEN ? { Authorization: 'Bearer ' + env.INFERENCE_TOKEN } : {}),
@@ -265,6 +267,7 @@ export async function choose(rules, snapshot, env, request = fetch) {
       model: env.INFERENCE_MODEL,
       temperature: 0,
       max_tokens: 300,
+      reasoning_effort: effort,
       response_format: { type: 'json_object' },
       messages: [
         {
@@ -277,7 +280,9 @@ export async function choose(rules, snapshot, env, request = fetch) {
     }),
   })
   if (!response.ok) throw Error('Inference unavailable ' + response.status)
-  const reply = (await response.json()).choices[0].message.content
+  const choice = (await response.json()).choices[0]
+  if (choice.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete inference response')
+  const reply = choice.message.content
   const { id, reason } = z
     .object({ id: z.string().nullable(), reason: z.string().min(1).max(1000) })
     .strict()

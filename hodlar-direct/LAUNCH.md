@@ -86,7 +86,7 @@ done
 | Router and stable pool | Runtime test deposits a stable, swaps, enters and leaves LP, supplies and withdraws a market position and returns proceeds to the vault. |
 | BIL | Real treasury seed and queue request on the local fork. The pinned BIL market has no deposit room. The test verifies refusal, then a separate fork-only step increases the BIL cap and verifies a 10 HOLLAR deposit and new market receipts. The launch builder leaves the BIL cap unchanged. Maturity, collection and debt burn use Solidity fixtures. |
 | PRIME | The runtime opens a new position. The complete ladder uses the repository Looper contracts in a controlled Foundry market. There is no live solver on the local chain. |
-| Board, agent and pauser | Separate exact grant and automatic execution, independent disagreement and management pause. A native 2-of-2 multisig adopts a mandate and executes the exported agent proposal. The scheduler supplies simulated member origins. Inference responses are mocked. |
+| Board, agent and pauser | Separate exact grant and automatic execution, independent disagreement and management pause. A native 2-of-2 multisig adopts a mandate and executes the exported agent proposal. The scheduler supplies simulated member origins. Model responses are mocked in CI. A separate local Qwen3 8B check used synthetic balances. |
 | Later strategies | Virtual collateral and eMode have fixture tests. No production LST configuration is enabled. |
 
 The rehearsal does not enact governance, perform an independent audit, or validate live model performance. Repeat it against the proposed production configuration and the current runtime before launch.

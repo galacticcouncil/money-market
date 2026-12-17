@@ -79,16 +79,22 @@ async function signer(client, url, type, risk, mandate, env) {
       rpcUrls: { default: { http: [url] } },
     },
   })
-  return async (data) => {
+  return async (data, observed) => {
     await checkRoles()
     const tx = { account, to: risk.vault, data }
     await client.call(tx)
-    const gas = await client.estimateGas(tx)
+    const [gas, gasPrice] = await Promise.all([client.estimateGas(tx), client.getGasPrice()])
+    if (
+      observed &&
+      ((await client.getBlock()).hash !== observed.hash ||
+        Math.abs(now() - observed.time) > risk.maxAgeSeconds)
+    )
+      return null
     const hash = await wallet.sendTransaction({
       ...tx,
       gas: (gas * 12n) / 10n,
       type: 'legacy',
-      gasPrice: await client.getGasPrice(),
+      gasPrice,
     })
     console.log(json({ submitted: hash }))
     const receipt = await client.waitForTransactionReceipt({ hash, timeout: 90000 })
@@ -135,6 +141,7 @@ export async function run(type, env = process.env) {
   if (json(state.domain) !== json(domain)) throw Error('Wrong checkpoint domain')
   if ((await client.getChainId()) !== risk.chainId) throw Error('Wrong chain')
   const send = await signer(client, env.RPC_URL, type, risk, mandate, env)
+  let deferred
   const once = process.argv.includes('--once')
   const publish = (patch) => {
     state = { ...state, ...patch, updated: now(), broadcast: !!send }
@@ -151,6 +158,7 @@ export async function run(type, env = process.env) {
         const last = await client.getBlock({ blockNumber: BigInt(state.cursor) })
         if (last.hash !== state.hash) {
           // Rebuild receipts after a reorg. No decision from an orphaned checkpoint survives.
+          deferred = null
           publish({
             cursor: null,
             proposal: null,
@@ -227,17 +235,22 @@ export async function run(type, env = process.env) {
           update.grantedActions = actions.filter((_, n) => snapshot.scope.opMask & (1n << BigInt(n)))
           update.controls = controls(mandate, snapshot.sequence)
           update.proposal = null
+          if (mask) deferred = null
           if (!mask && n === height && Math.abs(now() - snapshot.time) <= risk.maxAgeSeconds) {
             const proposal = await propose(
               mandate,
               snapshot,
               executions,
-              state.proposal,
+              deferred ?? state.proposal,
               env,
               ({ from, to, data }) => client.call({ account: from, to, data })
             )
-            update.proposal = proposal
-            if (proposal?.authorized && send) {
+            deferred = null
+            // Inference can outlast a block. Keep only a candidate, hidden from the board.
+            // The next head rechecks conditions, cooldown, sequence, grant and simulation.
+            if (proposal && (await client.getBlock()).hash !== block.hash) {
+              deferred = proposal
+            } else if (proposal?.authorized && send) {
               if (
                 !permits(
                   risk,
@@ -248,11 +261,10 @@ export async function run(type, env = process.env) {
               ) {
                 throw Error('Automatic batch outside manager risk permissions')
               }
-              if (Number((await client.getBlock()).number) !== n)
-                throw Error('Re-evaluate at new head before signing')
-              update.executed = { id: proposal.id, hash: await send(proposal.data) }
-              update.proposal = null
-            }
+              const hash = await send(proposal.data, snapshot)
+              if (hash) update.executed = { id: proposal.id, hash }
+              else deferred = proposal
+            } else update.proposal = proposal
           }
         }
         publish(update)
@@ -260,6 +272,7 @@ export async function run(type, env = process.env) {
           console.log(json({ type, block: n, flags, proposal: update.proposal?.id }))
       }
     } catch (e) {
+      deferred = null
       // RPC exceptions may include endpoint credentials. Only expose the short diagnostic.
       const error = String(e.shortMessage || e.message)
         .split('\n')[0]
