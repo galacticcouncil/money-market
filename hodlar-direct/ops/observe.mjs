@@ -200,11 +200,12 @@ export async function observe(client, risk, block, requestIds, mandate) {
   return snapshot
 }
 
-export function permits(risk, caller, strategyId, requested) {
+export function permits(risk, caller, strategyId, requested, opsHash) {
   return risk.permissions.some(
     (p) =>
       same(p.caller, caller) &&
       BigInt(p.strategyId) === BigInt(strategyId) &&
+      (!p.opsHash || p.opsHash === opsHash) &&
       requested.every((action) => p.actions.includes(action))
   )
 }
@@ -222,7 +223,7 @@ export function assess(risk, s, activity, history = []) {
   if (s.metrics.health < BigInt(risk.minHealth)) flag(4, 'Position health below floor')
   if (s.metrics.backingBps < BigInt(risk.minBackingBps) || s.nav < 0n) flag(7, 'Backing below floor')
   for (const batch of activity) {
-    if (!permits(risk, batch.caller, batch.strategyId, batch.actions))
+    if (!permits(risk, batch.caller, batch.strategyId, batch.actions, batch.opsHash))
       flag(4, 'Unexpected caller or operation ' + batch.tx)
   }
   // An RPC provides only end-of-block storage. Pause conservatively on unobservable intermediate states.

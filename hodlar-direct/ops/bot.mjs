@@ -258,7 +258,8 @@ export async function run(type, env = process.env, { finalized = false } = {}) {
                   risk,
                   mandate.operator,
                   proposal.rule.strategyId,
-                  proposal.rule.ops.map((o) => o.action)
+                  proposal.rule.ops.map((o) => o.action),
+                  proposal.opsHash
                 )
               ) {
                 throw Error('Automatic batch outside manager risk permissions')

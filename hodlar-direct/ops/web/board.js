@@ -53,6 +53,7 @@ function line(where, label, value, note, i) {
 let board,
   payload,
   edited = false
+const multisigNotice = $('signNote').textContent
 function warn(message, kind = 'notice') {
   $('warnings').append(node('p', message, kind))
 }
@@ -84,6 +85,7 @@ function drawRules() {
 }
 
 async function refresh() {
+  $('reviewSpot').hidden = true
   const response = await fetch('/api/state')
   const { manager: m, pauser: p, operations, time, error, preview, deployment, insights } = await response.json()
   $('warnings').replaceChildren()
@@ -142,6 +144,9 @@ async function refresh() {
   text('price', fmt(Number(s.price) / 1e18, 6))
   text('apr', fmt(Number(s.apr) / 100) + '% fixed APR')
   const view = !stale && !m?.error && insights?.hash === s.hash ? insights : null
+  const direct = view?.direct
+  text('boardKind', direct?.active ? 'Manager board' : 'Manager multisig')
+  if (direct?.active) warn('Alice is a public Lark test account with solo manager access.', 'limits')
   const returns = view?.stats
   $('performance').hidden = !deployment && !returns
   const rate = value => fmt(value * 100) + '%'
@@ -161,6 +166,7 @@ async function refresh() {
   $('allocation').replaceChildren()
   line('allocation', 'BIL', usd(s.bil), fmt(Number(s.locked) / 1e18) + ' shares pending redemption', 0)
   line('allocation', 'Idle funds', usd(s.idle), usd(s.metrics.idleHollar) + ' in HOLLAR', 1)
+  if (Number(direct?.held) > 0) line('allocation', 'PRIME', direct.held, 'Vault units included in idle funds')
   for (const { symbol, units } of view?.holdings || []) {
     if (Number(units) > 0) line('allocation', symbol, fmt(Number(units), 4), 'Units held in account #2')
   }
@@ -188,8 +194,16 @@ async function refresh() {
   const alerts = p?.incident || (p?.flags?.length && p.flags)
   text('alerts', alerts ? pretty(alerts) : 'No incidents recorded.')
   const q = m?.proposal
-  const advice = !q && !s.paused && recent && !p.flags?.length && !m?.flags?.length && view?.advice
-  text('agentTitle', advice ? 'Agent recommendation' : 'Agent proposal')
+  const clear = !q && !s.paused && recent && !p.flags?.length && !m?.flags?.length
+  const spot = clear && direct?.active && direct.order?.deadline > time && direct.order
+  const advice = clear && !direct?.pending && view?.advice
+  if ($('transaction').open && payload?.kind === 'lark-alice-prime' &&
+    (!spot || payload.deadline <= time || spot.policy !== payload.policy ||
+      spot.expectedSequence !== payload.expectedSequence)) {
+    $('transaction').close()
+    warn('The PRIME quote expired or became unavailable. Review a fresh quote before signing.')
+  }
+  text('agentTitle', direct?.pending ? 'Proposed allocation' : advice ? 'Agent recommendation' : 'Agent proposal')
   const expired = q && time >= q.deadline
   const box = $('suggestion')
   box.replaceChildren()
@@ -206,6 +220,20 @@ async function refresh() {
     box.append(
       node('p', 'Strategy ' + q.rule.strategyId + ' · expires ' + new Date(q.deadline * 1000).toUTCString())
     )
+  } else if (spot) {
+    tag('mode', 'Alice approval', false)
+    box.append(node('h3', 'Buy PRIME'), node('p', 'Hold PRIME in the vault. No borrowing, looping or automatic execution.'))
+    line('suggestion', 'Spend', fmt(Number(spot.input)) + ' USDC')
+    line('suggestion', 'Simulated receipt', spot.output + ' PRIME')
+    line('suggestion', 'Oracle floor now', spot.floor + ' PRIME')
+    line('suggestion', 'Estimated entry cost', '$' + fmt(Number(spot.cost)), 'Compared with the oracle')
+    box.append(node('small', 'The vault recalculates the floor at execution, ' + spot.bps +
+      ' bps below the oracle quote. Network fees are separate.'))
+    $('reviewSpot').hidden = false
+    $('reviewSpot').onclick = () => reviewSpot(spot, deployment).catch(report)
+  } else if (direct?.pending) {
+    tag('mode', 'Waiting', false)
+    box.append(node('h3', 'Buy PRIME'), node('p', 'Waiting for clear risk checks and a successful swap simulation.'))
   } else if (advice) {
     tag('mode', 'Advisory only', false)
     box.append(node('h3', 'Allocate idle stablecoins'), node('p', advice.rationale))
@@ -226,7 +254,7 @@ async function refresh() {
     box.append(node('h3', 'No pending action'), node('p', reason))
     if (deployment?.model) box.append(node('small', 'Configured model · ' + deployment.model, 'model'))
   }
-  if (m?.document && !advice) {
+  if (m?.document && !advice && !direct?.pending) {
     box.append(node('p', 'Market conditions met', 'conditions'))
     for (const rule of m.document.rules) {
       const count = rule.when.filter(({ metric, comparison, value }) => {
@@ -267,7 +295,8 @@ async function refresh() {
   )
   $('roles').replaceChildren()
   if (deployment) line('roles', 'Testnet genesis', deployment.genesis)
-  line('roles', 'Manager', m.manager)
+  line('roles', 'Manager multisig', m.manager, s.isManager ? 'Active' : 'Inactive')
+  if (direct) line('roles', 'Lark Alice', direct.manager, direct.active ? 'Solo manager' : 'Inactive')
   line('roles', 'Operator', m.operator)
   line('roles', 'Mandate', s.mandate)
   line('roles', 'Strategy IDs', s.scope.strategyIds.join(', ') || 'None')
@@ -303,9 +332,28 @@ async function prepare(kind) {
   $('save').hidden = $('copy').hidden = !!result.preview
   text('txTitle', result.preview ? 'Preview only' : 'Unsigned transaction')
   $('signNote').hidden = !!result.preview
+  text('signNote', multisigNotice)
   text('operation', result.decoded.functionName)
   text('payload', pretty(result))
   text('copy', result.multisig ? 'Copy SCALE call' : 'Copy EVM calldata')
+  $('transaction').showModal()
+}
+async function reviewSpot(previous, deployment) {
+  const data = await (await fetch('/api/state')).json()
+  const order = data.insights?.direct?.order
+  if (!order || order.policy !== previous.policy || order.expectedSequence !== previous.expectedSequence ||
+    data.deployment?.genesis !== deployment.genesis || data.deployment?.revision !== deployment.revision ||
+    data.insights.hash !== data.manager.snapshot.hash || order.deadline <= Date.now() / 1000)
+    throw Error('Proposal unavailable. Refresh the board and check the current quote.')
+  payload = { kind: 'lark-alice-prime', deployment, ...order }
+  text('txTitle', 'Unsigned Lark 0 call · Alice only')
+  text('operation', order.input + ' USDC → ' + order.output + ' PRIME')
+  text('signNote', 'Review the native utility.batchAll call. It sets a one-use mandate, buys PRIME, then clears the mandate. ' +
+    'No loop or delegation. The output is simulated. The oracle floor changes at execution. Expires ' +
+    new Date(order.deadline * 1000).toUTCString() + '.')
+  text('payload', pretty(payload))
+  text('copy', 'Copy SCALE call')
+  $('save').hidden = $('copy').hidden = $('signNote').hidden = false
   $('transaction').showModal()
 }
 const report = (e) => {
@@ -338,7 +386,7 @@ $('review').onclick = () => prepare('approve').catch(report)
 $('save').onclick = () => download(payload.kind + '.json', payload)
 $('copy').onclick = () =>
   navigator.clipboard
-    .writeText(payload.multisig?.call || payload.transaction.data)
+    .writeText(payload.call || payload.multisig?.call || payload.transaction.data)
     .then(() => text('copy', 'Copied'))
     .catch(() => text('copy', 'Use JSON download'))
 async function update() {
@@ -347,6 +395,7 @@ async function update() {
   try {
     await refresh()
   } catch (e) {
+    if ($('transaction').open && payload?.kind === 'lark-alice-prime') $('transaction').close()
     $('network').classList.remove('connected')
     $('warnings').replaceChildren()
     warn('Could not refresh the board. ' + e.message)

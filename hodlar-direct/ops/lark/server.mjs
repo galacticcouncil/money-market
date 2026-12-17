@@ -8,6 +8,7 @@ import { board } from '../board.mjs'
 import { run } from '../bot.mjs'
 import { examples } from '../examples.mjs'
 import { insights } from './insights.mjs'
+import { directReview, primePermission } from './prime.mjs'
 
 const deployment = {
   network: 'Lark 0',
@@ -66,6 +67,8 @@ setInterval(async () => {
 
 const dir = mkdtempSync(join(tmpdir(), 'hodlar-'))
 const { risk, mandate } = examples(params)
+// Observer exception for one exact test batch. No operator authority is added.
+risk.permissions.push(primePermission)
 const file = (name, data) => {
   const path = join(dir, name + '.json')
   writeFileSync(path, JSON.stringify(data), { flag: 'wx' })
@@ -92,7 +95,8 @@ if (process.env.INFERENCE_MODEL) {
     INFERENCE_REASONING_EFFORT: 'none',
   })
 }
-const analysis = insights(client, risk, manager)
+const review = directReview(api, client, { ...params, sequence: 32 })
+const analysis = insights(client, risk, manager, review)
 const snapshot = name => JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8'))
 // Never trigger a model call from a public HTTP request or block the risk observers.
 setInterval(async () => {

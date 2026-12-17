@@ -54,7 +54,7 @@
       </div>
       <div class="heading">
         <h1>HODLAR</h1>
-        <span>Manager multisig</span>
+        <span id="boardKind">Manager multisig</span>
         <span id="vaultStatus" class="tag" hidden></span>
       </div>
       <div id="warnings" role="status"></div>
@@ -125,6 +125,7 @@
               <span id="mode" class="tag">Waiting</span>
             </div>
             <div id="suggestion"></div>
+            <button id="reviewSpot" hidden>Review Alice’s call ↗</button>
             <button id="review" hidden>Review multisig call ↗</button>
           </article>
           <article>
@@ -149,7 +150,7 @@
       <section id="strategy" hidden aria-label="Strategy">
         <article>
           <div class="row">
-            <h2>Execution policy</h2>
+          <h2>Multisig execution policy</h2>
             <button class="light" id="reload">Reset draft</button>
           </div>
           <p>Choose which actions the agent can execute automatically. The rest require multisig approval.</p>

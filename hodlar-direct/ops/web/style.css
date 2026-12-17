@@ -269,7 +269,7 @@ progress::-moz-progress-bar { background: var(--sky) }
 .mandate h3 { margin-top: 8px; font-size: 17px }
 .mandate button { margin-top: auto }
 #summary { margin-bottom: 26px }
-#review { width: 100%; margin-top: 12px }
+#review, #reviewSpot { width: 100%; margin-top: 12px }
 footer { margin-top: 22px; font-size: 11px; user-select: all }
 
 /* Strategy editing and unsigned call review */

@@ -124,7 +124,12 @@ export const riskSchema = z
     // This inventory belongs to this observer, independent of the vault's trading oracle settings.
     prices: z.array(z.object({ token: address, oracle: address, key: address }).strict()),
     permissions: z.array(
-      z.object({ caller: address, strategyId: id, actions: z.array(action).nonempty() }).strict()
+      z.object({
+        caller: address,
+        strategyId: id,
+        actions: z.array(action).nonempty(),
+        opsHash: z.string().regex(/^0x[0-9a-f]{64}$/).optional(),
+      }).strict()
     ),
   })
   .strict()

@@ -138,7 +138,7 @@ export function adviser(env, select = choose) {
 
 // Only the hosted observer runs these read-only calculations. Keep RPC and
 // inference work outside the pauser, signing path and public request handler.
-export function insights(client, risk, env) {
+export function insights(client, risk, env, review) {
   const returns = returnsReader(client, risk)
   const suggest = adviser(env)
   let current, running = false
@@ -152,16 +152,17 @@ export function insights(client, risk, env) {
           && !manager.proposal && !pauser.snapshot.paused
           && [s, pauser.snapshot].every(x => Math.abs(Date.now() / 1000 - x.time) <= 90)
         const account = s.positions.find(p => p.id === 2)?.account
-        const [stats, advice, holdings] = await Promise.all([
+        const [stats, direct, holdings] = await Promise.all([
           returns(s).catch(() => null),
-          clear ? suggest(s) : null,
+          review ? review(s, clear).catch(() => null) : null,
           account && Promise.all(markets.map(async ({ symbol, receipt }) => ({
             symbol: 'H' + symbol,
             units: formatUnits(await client.readContract({ address: receipt, abi: readAbi,
               functionName: 'balanceOf', args: [account], blockNumber: BigInt(s.block) }), 18),
           }))).catch(() => null),
         ])
-        current = { hash: s.hash, block: s.block, stats, advice, holdings }
+        const advice = clear && (!review || (direct && !direct.pending)) ? await suggest(s) : null
+        current = { hash: s.hash, block: s.block, stats, direct, advice, holdings }
       } finally {
         running = false
       }
@@ -176,7 +177,8 @@ export function insights(client, risk, env) {
       const safe = pauser?.snapshot && !pauser.error && !pauser.flags.length && !manager.flags.length
         && !manager.proposal && !s.paused
         && !pauser.snapshot.paused && Math.abs(Date.now() / 1000 - pauser.snapshot.time) <= 90
-      return { ...current, advice: safe ? current.advice : null }
+      const direct = current.direct && !safe ? { ...current.direct, order: null } : current.direct
+      return { ...current, direct, advice: safe ? current.advice : null }
     },
   }
 }
