@@ -24,6 +24,20 @@ npm test
 
 **Try the board** with `npm run preview` from `hodlar-direct/ops` after the build above. Open [127.0.0.1:8787](http://127.0.0.1:8787), review the example proposal and change the automatic flags on the Strategy tab. Preview mode uses a synthetic portfolio and disables transaction export. It reads no RPC, bot checkpoint or key.
 
+**Shared testnet.** The [Lark 0 dashboard](https://hodlar.lark.hydration.cloud) follows the vault deployed at block 27631. Its unsigned observers use public test settings and the deterministic policy. The hosted board can validate drafts and export calls. It has no keys, model endpoint or authority to submit transactions. Verify the testnet genesis in the signing app because Lark and mainnet share chain ID 222222.
+
+To reproduce the dashboard image, run these commands from the repository root after compiling the vault.
+
+```sh
+rev=$(git rev-parse HEAD)
+image="galacticcouncil/hodlar-dashboard:$rev"
+docker build --provenance=false --build-arg VCS_REF="$rev" -t "$image" \
+  -f hodlar-direct/ops/lark/Dockerfile hodlar-direct
+docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:8080:8080 "$image"
+```
+
+For a Lark release, push the revision tag to Docker Hub. Replace `IMAGE_PLACEHOLDER` in [the Swarm template](ops/lark/stack.yml) with the full image name, tag and `@sha256` digest. Deploy the `hodlar-dashboard` stack and check `/version.txt`, `/healthz` and both snapshots in `/api/state`. The two observers rebuild from the deployment block on restart. A fork reset requires checking the new genesis, deployment block hash, proxy code and test identities in [the Lark entry point](ops/lark/server.mjs).
+
 <details>
 <summary>Board preview with simulated balances</summary>
 

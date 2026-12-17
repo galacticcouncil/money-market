@@ -61,9 +61,13 @@ function drawRules() {
 
 async function refresh() {
   const response = await fetch('/api/state')
-  const { manager: m, pauser: p, operations, time, error, preview } = await response.json()
+  const { manager: m, pauser: p, operations, time, error, preview, deployment } = await response.json()
   $('warnings').replaceChildren()
   if (error) throw Error(error)
+  if (deployment) {
+    text('network', deployment.network)
+    warn('Testnet only · Verify the Lark genesis in your signing app. This chain uses the mainnet chain ID.')
+  }
   const s = m?.snapshot || p?.snapshot
   if (m?.error) warn('Manager · ' + m.error)
   if (p?.error) warn('Pauser · ' + p.error)
@@ -85,7 +89,8 @@ async function refresh() {
   for (const f of m?.flags || []) warn('Manager · ' + f.reason)
   if (s.paused)
     warn('Paused · ' + ['Deposits', 'Claims', 'Batches'].filter((_, i) => s.paused & (1 << i)).join(', '))
-  text('network', preview ? 'Offline preview' : 'Hydration · ' + domain.chainId)
+  const chain = deployment ? deployment.network + ' · ' : 'Hydration · '
+  text('network', preview ? 'Offline preview' : chain + domain.chainId)
   text('block', 'Block ' + s.block.toLocaleString('en-US'))
   text('footer', 'Vault ' + domain.vault + '   ·   View at ' + new Date(s.time * 1000).toUTCString())
   text('nav', usd(s.nav))
@@ -184,6 +189,7 @@ async function refresh() {
       ' marked automatic'
   )
   $('roles').replaceChildren()
+  if (deployment) line('roles', 'Testnet genesis', deployment.genesis)
   line('roles', 'Manager', m.manager)
   line('roles', 'Operator', m.operator)
   line('roles', 'Mandate', s.mandate)

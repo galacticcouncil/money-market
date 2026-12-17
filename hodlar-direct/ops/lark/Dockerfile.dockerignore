@@ -1,0 +1,14 @@
+**
+!out/HODLARVault.sol/HODLARVault.json
+!ops/package.json
+!ops/package-lock.json
+!ops/board.mjs
+!ops/bot.mjs
+!ops/examples.mjs
+!ops/hydration.mjs
+!ops/observe.mjs
+!ops/policy.mjs
+!ops/web/index.html
+!ops/web/board.js
+!ops/web/style.css
+!ops/lark/server.mjs

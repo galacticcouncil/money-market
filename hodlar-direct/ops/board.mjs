@@ -97,7 +97,7 @@ export function prepare(input, state, time = clock()) {
   return { kind, policy, transaction, decoded: decodeFunctionData({ abi, data }) }
 }
 
-export function board(env, api, preview) {
+export function board(env, api, preview, deployment) {
   const time = () => preview?.manager.snapshot.time ?? clock()
   function read(name) {
     if (preview) return preview[name]
@@ -117,13 +117,26 @@ export function board(env, api, preview) {
       "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     )
     try {
-      if (req.method === 'GET' && Object.hasOwn(files, req.url)) {
-        const [file, type] = files[req.url]
+      const path = req.url.split('?')[0]
+      if (req.method === 'GET' && deployment && path === '/version.txt') {
+        res.setHeader('Content-Type', 'text/plain')
+        return res.end(deployment.revision + '\n')
+      }
+      if (req.method === 'GET' && deployment && path === '/healthz') {
+        const ready = ['manager', 'pauser'].every((name) => {
+          const state = read(name)
+          return state?.snapshot && !state.error && Math.abs(time() - state.snapshot.time) <= 90
+        })
+        res.writeHead(ready ? 200 : 503, { 'Content-Type': 'text/plain' })
+        return res.end(ready ? 'ok\n' : 'waiting for fresh snapshots\n')
+      }
+      if (req.method === 'GET' && Object.hasOwn(files, path)) {
+        const [file, type] = files[path]
         res.setHeader('Content-Type', type + '; charset=utf-8')
         return res.end(readFileSync(new URL('./web/' + file, import.meta.url)))
       }
       res.setHeader('Content-Type', 'application/json')
-      if (req.method === 'GET' && req.url === '/api/state') {
+      if (req.method === 'GET' && path === '/api/state') {
         const manager = read('manager')
         const pauser = read('pauser')
         if (
@@ -134,7 +147,13 @@ export function board(env, api, preview) {
         )
           throw Error('Different observer domains')
         const operations = manager?.proposal?.rule.ops.map(describe)
-        return res.end(json({ manager, pauser, operations, time: time(), preview: !!preview }))
+        if (deployment) {
+          for (const state of [manager, pauser]) {
+            if (!state) continue
+            for (const key of ['history', 'queue', 'executions', 'controls']) delete state[key]
+          }
+        }
+        return res.end(json({ manager, pauser, operations, time: time(), preview: !!preview, deployment }))
       }
       // Stateless encoder only. No signing, mutable configuration or RPC submission endpoint.
       if (
@@ -151,6 +170,7 @@ export function board(env, api, preview) {
         }
         const result = prepare(JSON.parse(Buffer.concat(chunks)), read('manager'), time())
         if (preview && result.transaction) return res.end(json({ preview: true, decoded: result.decoded }))
+        if (deployment && result.transaction) result.deployment = deployment
         if (api && result.transaction) result.multisig = multisig(api, result.transaction)
         return res.end(json(result))
       }
