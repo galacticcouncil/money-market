@@ -1,0 +1,132 @@
+{
+  "address": "0x8d34D141947F3cC6cC06BDF55cE497E226CD5543",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "assetToX_",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "quote_",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "assetToX",
+      "outputs": [
+        {
+          "internalType": "contract IHydraChainlinkOracle",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "decimals",
+      "outputs": [
+        {
+          "internalType": "uint8",
+          "name": "",
+          "type": "uint8"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "name": "getAnswer",
+      "outputs": [
+        {
+          "internalType": "int256",
+          "name": "",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestAnswer",
+      "outputs": [
+        {
+          "internalType": "int256",
+          "name": "",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "quote",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "transactionHash": "0x51015bc2865fed1de8b9a205a70f769937471ae9d48990f5e716abf09297be34",
+  "receipt": {
+    "to": null,
+    "from": "0x71FeB8b2849101a6E62e3369eaAfDc6154CD0Bc0",
+    "contractAddress": "0x8d34D141947F3cC6cC06BDF55cE497E226CD5543",
+    "transactionIndex": 0,
+    "gasUsed": "490806",
+    "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "blockHash": "0x21304908c78ad7f8689cc8427479490891a155106c843e96b8088fe6e9c7c496",
+    "transactionHash": "0x51015bc2865fed1de8b9a205a70f769937471ae9d48990f5e716abf09297be34",
+    "logs": [],
+    "blockNumber": 18137290,
+    "cumulativeGasUsed": "490806",
+    "status": 1,
+    "byzantium": true
+  },
+  "args": [
+    "0x0000010200000000000000000000000a00000005",
+    "0x75271A0dAD515269DE39E80a1c2e98a42DC48307"
+  ],
+  "numDeployments": 2,
+  "solcInputHash": "f41b5308eac6205a9560facbc5dba2f6",
+  "metadata": "{\"compiler\":{\"version\":\"0.8.10+commit.fc410830\"},\"language\":\"Solidity\",\"output\":{\"abi\":[{\"inputs\":[{\"internalType\":\"address\",\"name\":\"assetToX_\",\"type\":\"address\"},{\"internalType\":\"address\",\"name\":\"quote_\",\"type\":\"address\"}],\"stateMutability\":\"nonpayable\",\"type\":\"constructor\"},{\"inputs\":[],\"name\":\"assetToX\",\"outputs\":[{\"internalType\":\"contract IHydraChainlinkOracle\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"decimals\",\"outputs\":[{\"internalType\":\"uint8\",\"name\":\"\",\"type\":\"uint8\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"name\":\"getAnswer\",\"outputs\":[{\"internalType\":\"int256\",\"name\":\"\",\"type\":\"int256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestAnswer\",\"outputs\":[{\"internalType\":\"int256\",\"name\":\"\",\"type\":\"int256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"quote\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"}],\"devdoc\":{\"kind\":\"dev\",\"methods\":{},\"version\":1},\"userdoc\":{\"kind\":\"user\",\"methods\":{},\"notice\":\"A check feed quoted through a gated quote: `assetToX \\u00d7 quote`, e.g. a USDT-quoted EMA times the gated USDT/USD. While the quote gate holds a newer round it would accept (including one dated up to its `MAX_SOURCE_LEAD` ahead) this answers 0, check unavailable, so no dependent gate is checked against a quote about to move. Poking the quote, which anyone may do, unblocks it; a newer round the quote refuses, as out of band or dated further ahead, doesn't block dependents.\",\"version\":1}},\"settings\":{\"compilationTarget\":{\"contracts/GatedQuoteAdapter.sol\":\"GatedQuoteAdapter\"},\"evmVersion\":\"berlin\",\"libraries\":{},\"metadata\":{\"bytecodeHash\":\"ipfs\",\"useLiteralContent\":true},\"optimizer\":{\"enabled\":true,\"runs\":100000},\"remappings\":[]},\"sources\":{\"contracts/GatedQuoteAdapter.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\nimport {IHydraChainlinkOracle} from \\\"./dependencies/hydra-chainlink/IHydraChainlinkOracle.sol\\\";\\nimport {IGatedOracle} from \\\"./interfaces/IGatedOracle.sol\\\";\\n\\n/// @notice A check feed quoted through a gated quote: `assetToX \\u00d7 quote`, e.g. a USDT-quoted EMA\\n/// times the gated USDT/USD. While the quote gate holds a newer round it would accept (including\\n/// one dated up to its `MAX_SOURCE_LEAD` ahead) this answers 0, check unavailable, so no dependent\\n/// gate is checked against a quote about to move. Poking the quote, which anyone may do, unblocks\\n/// it; a newer round the quote refuses, as out of band or dated further ahead, doesn't block\\n/// dependents.\\ncontract GatedQuoteAdapter is IHydraChainlinkOracle {\\n    uint8 public constant override decimals = 8;\\n    uint256 internal constant ONE = 1e8;\\n\\n    IHydraChainlinkOracle public immutable assetToX;\\n    address public immutable quote;\\n\\n    constructor(address assetToX_, address quote_) {\\n        require(IHydraChainlinkOracle(assetToX_).decimals() == decimals, \\\"assetToX decimals\\\");\\n        require(IHydraChainlinkOracle(quote_).decimals() == decimals, \\\"quote decimals\\\");\\n        assetToX = IHydraChainlinkOracle(assetToX_);\\n        quote = quote_;\\n    }\\n\\n    function latestAnswer() public view override returns (int256) {\\n        try IGatedOracle(quote).previewPoke() returns (bool ok, int256, uint256, uint256) {\\n            if (ok) return 0;\\n        } catch {\\n            return 0;\\n        }\\n        int256 a;\\n        try assetToX.latestAnswer() returns (int256 v) {\\n            a = v;\\n        } catch {}\\n        int256 q = IHydraChainlinkOracle(quote).latestAnswer();\\n        if (a <= 0 || q <= 0) return 0;\\n        return int256((uint256(a) * uint256(q)) / ONE);\\n    }\\n\\n    function getAnswer(uint256) external view override returns (int256) {\\n        return latestAnswer();\\n    }\\n}\\n\",\"keccak256\":\"0xb00dc9dd504025f3579efcc56ce3c5ce7b4022a9bb1ebcd0e41aa9acdc918fbc\",\"license\":\"AGPL-3.0\"},\"contracts/dependencies/hydra-chainlink/IHydraChainlinkOracle.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.10;\\n\\ninterface IHydraChainlinkOracle {\\n    function latestAnswer() external view returns (int256);\\n\\n    function getAnswer(uint256 roundId) external view returns (int256);\\n\\n    function decimals() external view returns (uint8);\\n}\\n\",\"keccak256\":\"0x1f80d3cb2d88d9073a981947a4dd22c075d668456823cbeb53f9339d7f2c7423\",\"license\":\"MIT\"},\"contracts/interfaces/IGatedOracle.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\ninterface IGatedOracle {\\n    error InvalidSource();\\n    error SourceUnavailable();\\n    error StaleSourceRound(uint256 updatedAt, uint256 sourceUpdatedAt);\\n    error FutureSourceRound(uint256 updatedAt, uint256 blockTimestamp);\\n    error NotThresholdSetter();\\n    error VoidedSourceRound(uint256 updatedAt);\\n\\n    event SourceUpdated(address indexed previousSource, address indexed newSource);\\n    event Poked(uint80 indexed roundId, int256 price, uint256 sourceUpdatedAt);\\n    event ThresholdAdminUpdated(address indexed previousAdmin, address indexed newAdmin);\\n\\n    function source() external view returns (address);\\n\\n    /// @notice Source timestamp of the seed or the last round copied by `poke`.\\n    function sourceUpdatedAt() external view returns (uint256);\\n\\n    /// @notice A future-dated source round that was visible when a price was set by hand; that\\n    /// exact round can never be copied. 0 when none.\\n    function voidedSourceAt() external view returns (uint256);\\n\\n    function poke() external returns (int256 price);\\n\\n    function previewPoke()\\n        external\\n        view\\n        returns (bool ok, int256 price, uint256 updatedAt, uint256 deviationBps);\\n\\n    function setSource(address source_) external;\\n\\n    /// @notice May set `maxDiffBps` besides the owner; nothing else.\\n    function thresholdAdmin() external view returns (address);\\n\\n    function setThresholdAdmin(address thresholdAdmin_) external;\\n}\\n\",\"keccak256\":\"0x274a795209071c6c3d0f5ae097f21ca822da464bc5f99e72a5c86e173225268b\",\"license\":\"AGPL-3.0\"}},\"version\":1}",
+  "bytecode": "0x60c060405234801561001057600080fd5b5060405161071c38038061071c83398101604081905261002f916101ba565b600860ff16826001600160a01b031663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa158015610072573d6000803e3d6000fd5b505050506040513d601f19601f8201168201806040525081019061009691906101ed565b60ff16146100df5760405162461bcd60e51b81526020600482015260116024820152706173736574546f5820646563696d616c7360781b60448201526064015b60405180910390fd5b600860ff16816001600160a01b031663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa158015610122573d6000803e3d6000fd5b505050506040513d601f19601f8201168201806040525081019061014691906101ed565b60ff16146101875760405162461bcd60e51b815260206004820152600e60248201526d71756f746520646563696d616c7360901b60448201526064016100d6565b6001600160a01b039182166080521660a052610217565b80516001600160a01b03811681146101b557600080fd5b919050565b600080604083850312156101cd57600080fd5b6101d68361019e565b91506101e46020840161019e565b90509250929050565b6000602082840312156101ff57600080fd5b815160ff8116811461021057600080fd5b9392505050565b60805160a0516104cd61024f6000396000818160f20152818161012b01526102a4015260008181607101526101f101526104cd6000f3fe608060405234801561001057600080fd5b50600436106100675760003560e01c806350d25bcd1161005057806350d25bcd146100d7578063999b93af146100ed578063b5ab58dc1461011457600080fd5b806319f29a021461006c578063313ce567146100bd575b600080fd5b6100937f000000000000000000000000000000000000000000000000000000000000000081565b60405173ffffffffffffffffffffffffffffffffffffffff90911681526020015b60405180910390f35b6100c5600881565b60405160ff90911681526020016100b4565b6100df610127565b6040519081526020016100b4565b6100937f000000000000000000000000000000000000000000000000000000000000000081565b6100df610122366004610382565b610372565b60007f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166361c1eefe6040518163ffffffff1660e01b8152600401608060405180830381865afa9250505080156101ce575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01682019092526101cb9181019061039b565b60015b6101d85750600090565b83156101e957600094505050505090565b5050505060007f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015610294575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0168201909252610291918101906103df565b60015b61029d576102a0565b90505b60007f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa15801561030d573d6000803e3d6000fd5b505050506040513d601f19601f8201168201806040525081019061033191906103df565b9050600082131580610344575060008113155b156103525760009250505090565b6305f5e10061036182846103f8565b61036b919061045c565b9250505090565b600061037c610127565b92915050565b60006020828403121561039457600080fd5b5035919050565b600080600080608085870312156103b157600080fd5b845180151581146103c157600080fd5b60208601516040870151606090970151919890975090945092505050565b6000602082840312156103f157600080fd5b5051919050565b6000817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0483118215151615610457577f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b500290565b600082610492577f4e487b7100000000000000000000000000000000000000000000000000000000600052601260045260246000fd5b50049056fea2646970667358221220be16228eabd8a70d2ab34b4b50c065246bef8b83d273704e3f6d0fcc9116b45164736f6c634300080a0033",
+  "deployedBytecode": "0x608060405234801561001057600080fd5b50600436106100675760003560e01c806350d25bcd1161005057806350d25bcd146100d7578063999b93af146100ed578063b5ab58dc1461011457600080fd5b806319f29a021461006c578063313ce567146100bd575b600080fd5b6100937f000000000000000000000000000000000000000000000000000000000000000081565b60405173ffffffffffffffffffffffffffffffffffffffff90911681526020015b60405180910390f35b6100c5600881565b60405160ff90911681526020016100b4565b6100df610127565b6040519081526020016100b4565b6100937f000000000000000000000000000000000000000000000000000000000000000081565b6100df610122366004610382565b610372565b60007f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166361c1eefe6040518163ffffffff1660e01b8152600401608060405180830381865afa9250505080156101ce575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01682019092526101cb9181019061039b565b60015b6101d85750600090565b83156101e957600094505050505090565b5050505060007f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015610294575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0168201909252610291918101906103df565b60015b61029d576102a0565b90505b60007f000000000000000000000000000000000000000000000000000000000000000073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa15801561030d573d6000803e3d6000fd5b505050506040513d601f19601f8201168201806040525081019061033191906103df565b9050600082131580610344575060008113155b156103525760009250505090565b6305f5e10061036182846103f8565b61036b919061045c565b9250505090565b600061037c610127565b92915050565b60006020828403121561039457600080fd5b5035919050565b600080600080608085870312156103b157600080fd5b845180151581146103c157600080fd5b60208601516040870151606090970151919890975090945092505050565b6000602082840312156103f157600080fd5b5051919050565b6000817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0483118215151615610457577f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b500290565b600082610492577f4e487b7100000000000000000000000000000000000000000000000000000000600052601260045260246000fd5b50049056fea2646970667358221220be16228eabd8a70d2ab34b4b50c065246bef8b83d273704e3f6d0fcc9116b45164736f6c634300080a0033",
+  "devdoc": {
+    "kind": "dev",
+    "methods": {},
+    "version": 1
+  },
+  "userdoc": {
+    "kind": "user",
+    "methods": {},
+    "notice": "A check feed quoted through a gated quote: `assetToX × quote`, e.g. a USDT-quoted EMA times the gated USDT/USD. While the quote gate holds a newer round it would accept (including one dated up to its `MAX_SOURCE_LEAD` ahead) this answers 0, check unavailable, so no dependent gate is checked against a quote about to move. Poking the quote, which anyone may do, unblocks it; a newer round the quote refuses, as out of band or dated further ahead, doesn't block dependents.",
+    "version": 1
+  },
+  "storageLayout": {
+    "storage": [],
+    "types": null
+  }
+}

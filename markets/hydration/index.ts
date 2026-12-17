@@ -267,7 +267,7 @@ export const HydrationConfig: IAaveConfiguration = {
       JITOSOL_SOL: "0x5B29bceaCBD1c37FD4A2c32a052b63813ed0D4b8",
       HYPE: "0xa2F5bb6B23F7Cdf1a04f50103796D1b305ec17a7", // DIA HYPE/USD oracle
       ZEC: "0xd76f6e296e34ad163439d16731800c3e2c081c6e", // DIA ZEC/USD oracle
-      SPY: "0x802893C9CDD5AaC833E52783DF39e572fe8f8538", // SPY/USD CheckedOracle (Robinhood Chainlink via Wormhole)
+      SPY: "0x802893C9CDD5AaC833E52783DF39e572fe8f8538", // SPY/USD CheckedOracle (Robinhood Chainlink via Wormhole), check HOLLAR→SPY day-EMA ±500 bps (spy-check-oracle)
       NEAR: "0x645ba3e65038A7785b1b7D0A67cb90fe8211843E", // DIA NEAR/USD oracle
       // HEURC oracles
       EURC: "0xaa47a5662269270D3DF33Ae08F806e383611575c", // DIA EUR/USD oracle

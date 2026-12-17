@@ -1,0 +1,1257 @@
+{
+  "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "string",
+          "name": "description_",
+          "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "version_",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "initialOwner",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "source_",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "checkOracle_",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "maxDiffBps_",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "thresholdAdmin_",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "CheckPriceUnavailable",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "blockTimestamp",
+          "type": "uint256"
+        }
+      ],
+      "name": "FutureSourceRound",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "InvalidBps",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "InvalidFeed",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "InvalidPrice",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "InvalidSource",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotPriceSetter",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NotThresholdSetter",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        },
+        {
+          "internalType": "int256",
+          "name": "checkPrice",
+          "type": "int256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "deviationBps",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "maxDiffBps",
+          "type": "uint256"
+        }
+      ],
+      "name": "PriceDeviationTooLarge",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "SourceUnavailable",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "sourceUpdatedAt",
+          "type": "uint256"
+        }
+      ],
+      "name": "StaleSourceRound",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        }
+      ],
+      "name": "VoidedSourceRound",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "checkOracle",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint8",
+          "name": "checkDecimals",
+          "type": "uint8"
+        }
+      ],
+      "name": "CheckOracleUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "maxDiffBps",
+          "type": "uint256"
+        }
+      ],
+      "name": "MaxDiffBpsUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousOwner",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "OwnershipTransferred",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint80",
+          "name": "roundId",
+          "type": "uint80"
+        },
+        {
+          "indexed": false,
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "sourceUpdatedAt",
+          "type": "uint256"
+        }
+      ],
+      "name": "Poked",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint80",
+          "name": "roundId",
+          "type": "uint80"
+        },
+        {
+          "indexed": false,
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        },
+        {
+          "indexed": false,
+          "internalType": "int256",
+          "name": "checkPrice",
+          "type": "int256"
+        }
+      ],
+      "name": "PriceSetUnchecked",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint80",
+          "name": "roundId",
+          "type": "uint80"
+        },
+        {
+          "indexed": false,
+          "internalType": "int256",
+          "name": "answer",
+          "type": "int256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "timestamp",
+          "type": "uint256"
+        }
+      ],
+      "name": "PriceUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousPusher",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newPusher",
+          "type": "address"
+        }
+      ],
+      "name": "PusherUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousSource",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newSource",
+          "type": "address"
+        }
+      ],
+      "name": "SourceUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "previousAdmin",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "newAdmin",
+          "type": "address"
+        }
+      ],
+      "name": "ThresholdAdminUpdated",
+      "type": "event"
+    },
+    {
+      "inputs": [],
+      "name": "MAX_BPS",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "MAX_SOURCE_LEAD",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "checkDecimals",
+      "outputs": [
+        {
+          "internalType": "uint8",
+          "name": "",
+          "type": "uint8"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "checkOracle",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "checkPrice",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "checked",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "decimals",
+      "outputs": [
+        {
+          "internalType": "uint8",
+          "name": "",
+          "type": "uint8"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "description",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "",
+          "type": "string"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getAnswer",
+      "outputs": [
+        {
+          "internalType": "int256",
+          "name": "",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint80",
+          "name": "_roundId",
+          "type": "uint80"
+        }
+      ],
+      "name": "getRoundData",
+      "outputs": [
+        {
+          "internalType": "uint80",
+          "name": "roundId",
+          "type": "uint80"
+        },
+        {
+          "internalType": "int256",
+          "name": "answer",
+          "type": "int256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "startedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint80",
+          "name": "answeredInRound",
+          "type": "uint80"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getTimestamp",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestAnswer",
+      "outputs": [
+        {
+          "internalType": "int256",
+          "name": "",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestRound",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestRoundData",
+      "outputs": [
+        {
+          "internalType": "uint80",
+          "name": "roundId",
+          "type": "uint80"
+        },
+        {
+          "internalType": "int256",
+          "name": "answer",
+          "type": "int256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "startedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint80",
+          "name": "answeredInRound",
+          "type": "uint80"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "latestTimestamp",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "maxDiffBps",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "poke",
+      "outputs": [
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "previewPoke",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "updatedAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "deviationBps",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        }
+      ],
+      "name": "previewSetPrice",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "ok",
+          "type": "bool"
+        },
+        {
+          "internalType": "uint256",
+          "name": "deviationBps",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "pusher",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "renounceOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "checkOracle_",
+          "type": "address"
+        }
+      ],
+      "name": "setCheckOracle",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "maxDiffBps_",
+          "type": "uint256"
+        }
+      ],
+      "name": "setMaxDiffBps",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        }
+      ],
+      "name": "setPrice",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "int256",
+          "name": "price",
+          "type": "int256"
+        }
+      ],
+      "name": "setPriceUnchecked",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "pusher_",
+          "type": "address"
+        }
+      ],
+      "name": "setPusher",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "source_",
+          "type": "address"
+        }
+      ],
+      "name": "setSource",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "thresholdAdmin_",
+          "type": "address"
+        }
+      ],
+      "name": "setThresholdAdmin",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "source",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "sourceUpdatedAt",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "thresholdAdmin",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "newOwner",
+          "type": "address"
+        }
+      ],
+      "name": "transferOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "version",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "voidedSourceAt",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+  "receipt": {
+    "to": null,
+    "from": "0x71FeB8b2849101a6E62e3369eaAfDc6154CD0Bc0",
+    "contractAddress": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+    "transactionIndex": 0,
+    "gasUsed": "3658536",
+    "logsBloom": "0x00000000000000100000000000000000000080200000000000800000000000000800080000000000000000001000000000000000000000000008000001040000000050000000000000000020000000000001000000140200000000200000000000000000020000000000100000000c00000010000000001000000000000000c00004000500000000000000000100000010000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000000000400000c00000000000000200000000000400000000100060000000000000000000000000000000000000000008008002000008000000000000",
+    "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455",
+    "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+    "logs": [
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+          "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "0x00000000000000000000000071feb8b2849101a6e62e3369eaafdc6154cd0bc0"
+        ],
+        "data": "0x",
+        "logIndex": 0,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+          "0x00000000000000000000000071feb8b2849101a6e62e3369eaafdc6154cd0bc0",
+          "0x000000000000000000000000aa7e0000000000000000000000000000000aa7e0"
+        ],
+        "data": "0x",
+        "logIndex": 1,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x7d8cee5d1217e47a14a662098e84a7758580aaf78f430c07c543249234e867bf",
+          "0x0000000000000000000000000000000000000000000000000000000000000001"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000004465307aad2000000000000000000000000000000000000000000000000000000006b2017fc",
+        "logIndex": 2,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x4226e3f21014f6f9205a77c3fea0267ddfa4b781ad7ee7dd1834ab2c815176e8",
+          "0x00000000000000000000000064ee91ae549ac01ed7e9758df0f021a45e045af1"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000008",
+        "logIndex": 3,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x773f46ef9d55c5193f738cfa74f463e66f77e294b487ec132aaf30c69dad0254"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000001f4",
+        "logIndex": 4,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0xb12fd8455a0e933618727b31763a89916bf45076863b7cfb5713c69e665357c1",
+          "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+        ],
+        "data": "0x",
+        "logIndex": 5,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x118c5b2a5f8dce0df09fd37bd66c04646b72dd8fb696890f3f561c3e43cf00d6",
+          "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "0x000000000000000000000000e5acdfb0d5ec5ce34f7448b41ef4a97c4e83d9c1"
+        ],
+        "data": "0x",
+        "logIndex": 6,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      },
+      {
+        "transactionIndex": 0,
+        "blockNumber": 18137294,
+        "transactionHash": "0x74759cad9e967495939b54d2d684f83e313d31425fa30c731517ba253a1f860b",
+        "address": "0x6E6dd8EFC4fa341A84B4af3cb401a49fF1E4d80f",
+        "topics": [
+          "0x7ae531461567132db81ba1645e4ce3aa89151ef2fdff881f611ba892cd9b3e62",
+          "0x0000000000000000000000000000000000000000000000000000000000000000",
+          "0x000000000000000000000000aa7e0000000000000000000000000000000aa7e1"
+        ],
+        "data": "0x",
+        "logIndex": 7,
+        "blockHash": "0x6b1ebe655215d504337d6f5883fc4057d85197f0e720ac6ce1b972352689c455"
+      }
+    ],
+    "blockNumber": 18137294,
+    "cumulativeGasUsed": "3658536",
+    "status": 1,
+    "byzantium": true
+  },
+  "args": [
+    "tBTC/USD",
+    1,
+    "0xaa7e0000000000000000000000000000000aa7e0",
+    "0xe5AcDfB0d5EC5cE34F7448B41ef4a97c4e83D9c1",
+    "0x64eE91aE549Ac01eD7e9758dF0F021a45E045AF1",
+    500,
+    "0xaa7e0000000000000000000000000000000aa7e1"
+  ],
+  "numDeployments": 2,
+  "solcInputHash": "f41b5308eac6205a9560facbc5dba2f6",
+  "metadata": "{\"compiler\":{\"version\":\"0.8.10+commit.fc410830\"},\"language\":\"Solidity\",\"output\":{\"abi\":[{\"inputs\":[{\"internalType\":\"string\",\"name\":\"description_\",\"type\":\"string\"},{\"internalType\":\"uint256\",\"name\":\"version_\",\"type\":\"uint256\"},{\"internalType\":\"address\",\"name\":\"initialOwner\",\"type\":\"address\"},{\"internalType\":\"address\",\"name\":\"source_\",\"type\":\"address\"},{\"internalType\":\"address\",\"name\":\"checkOracle_\",\"type\":\"address\"},{\"internalType\":\"uint256\",\"name\":\"maxDiffBps_\",\"type\":\"uint256\"},{\"internalType\":\"address\",\"name\":\"thresholdAdmin_\",\"type\":\"address\"}],\"stateMutability\":\"nonpayable\",\"type\":\"constructor\"},{\"inputs\":[],\"name\":\"CheckPriceUnavailable\",\"type\":\"error\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"blockTimestamp\",\"type\":\"uint256\"}],\"name\":\"FutureSourceRound\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"InvalidBps\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"InvalidFeed\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"InvalidPrice\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"InvalidSource\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"NotPriceSetter\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"NotThresholdSetter\",\"type\":\"error\"},{\"inputs\":[{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"},{\"internalType\":\"int256\",\"name\":\"checkPrice\",\"type\":\"int256\"},{\"internalType\":\"uint256\",\"name\":\"deviationBps\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"maxDiffBps\",\"type\":\"uint256\"}],\"name\":\"PriceDeviationTooLarge\",\"type\":\"error\"},{\"inputs\":[],\"name\":\"SourceUnavailable\",\"type\":\"error\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"sourceUpdatedAt\",\"type\":\"uint256\"}],\"name\":\"StaleSourceRound\",\"type\":\"error\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"}],\"name\":\"VoidedSourceRound\",\"type\":\"error\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"checkOracle\",\"type\":\"address\"},{\"indexed\":false,\"internalType\":\"uint8\",\"name\":\"checkDecimals\",\"type\":\"uint8\"}],\"name\":\"CheckOracleUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":false,\"internalType\":\"uint256\",\"name\":\"maxDiffBps\",\"type\":\"uint256\"}],\"name\":\"MaxDiffBpsUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"previousOwner\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newOwner\",\"type\":\"address\"}],\"name\":\"OwnershipTransferred\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"uint80\",\"name\":\"roundId\",\"type\":\"uint80\"},{\"indexed\":false,\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"},{\"indexed\":false,\"internalType\":\"uint256\",\"name\":\"sourceUpdatedAt\",\"type\":\"uint256\"}],\"name\":\"Poked\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"uint80\",\"name\":\"roundId\",\"type\":\"uint80\"},{\"indexed\":false,\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"},{\"indexed\":false,\"internalType\":\"int256\",\"name\":\"checkPrice\",\"type\":\"int256\"}],\"name\":\"PriceSetUnchecked\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"uint80\",\"name\":\"roundId\",\"type\":\"uint80\"},{\"indexed\":false,\"internalType\":\"int256\",\"name\":\"answer\",\"type\":\"int256\"},{\"indexed\":false,\"internalType\":\"uint256\",\"name\":\"timestamp\",\"type\":\"uint256\"}],\"name\":\"PriceUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"previousPusher\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newPusher\",\"type\":\"address\"}],\"name\":\"PusherUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"previousSource\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newSource\",\"type\":\"address\"}],\"name\":\"SourceUpdated\",\"type\":\"event\"},{\"anonymous\":false,\"inputs\":[{\"indexed\":true,\"internalType\":\"address\",\"name\":\"previousAdmin\",\"type\":\"address\"},{\"indexed\":true,\"internalType\":\"address\",\"name\":\"newAdmin\",\"type\":\"address\"}],\"name\":\"ThresholdAdminUpdated\",\"type\":\"event\"},{\"inputs\":[],\"name\":\"MAX_BPS\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"MAX_SOURCE_LEAD\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"checkDecimals\",\"outputs\":[{\"internalType\":\"uint8\",\"name\":\"\",\"type\":\"uint8\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"checkOracle\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"checkPrice\",\"outputs\":[{\"internalType\":\"bool\",\"name\":\"ok\",\"type\":\"bool\"},{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"checked\",\"outputs\":[{\"internalType\":\"bool\",\"name\":\"\",\"type\":\"bool\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"decimals\",\"outputs\":[{\"internalType\":\"uint8\",\"name\":\"\",\"type\":\"uint8\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"description\",\"outputs\":[{\"internalType\":\"string\",\"name\":\"\",\"type\":\"string\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"roundId\",\"type\":\"uint256\"}],\"name\":\"getAnswer\",\"outputs\":[{\"internalType\":\"int256\",\"name\":\"\",\"type\":\"int256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"uint80\",\"name\":\"_roundId\",\"type\":\"uint80\"}],\"name\":\"getRoundData\",\"outputs\":[{\"internalType\":\"uint80\",\"name\":\"roundId\",\"type\":\"uint80\"},{\"internalType\":\"int256\",\"name\":\"answer\",\"type\":\"int256\"},{\"internalType\":\"uint256\",\"name\":\"startedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint80\",\"name\":\"answeredInRound\",\"type\":\"uint80\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"roundId\",\"type\":\"uint256\"}],\"name\":\"getTimestamp\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestAnswer\",\"outputs\":[{\"internalType\":\"int256\",\"name\":\"\",\"type\":\"int256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestRound\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestRoundData\",\"outputs\":[{\"internalType\":\"uint80\",\"name\":\"roundId\",\"type\":\"uint80\"},{\"internalType\":\"int256\",\"name\":\"answer\",\"type\":\"int256\"},{\"internalType\":\"uint256\",\"name\":\"startedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint80\",\"name\":\"answeredInRound\",\"type\":\"uint80\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"latestTimestamp\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"maxDiffBps\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"owner\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"poke\",\"outputs\":[{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"}],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"previewPoke\",\"outputs\":[{\"internalType\":\"bool\",\"name\":\"ok\",\"type\":\"bool\"},{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"},{\"internalType\":\"uint256\",\"name\":\"updatedAt\",\"type\":\"uint256\"},{\"internalType\":\"uint256\",\"name\":\"deviationBps\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"}],\"name\":\"previewSetPrice\",\"outputs\":[{\"internalType\":\"bool\",\"name\":\"ok\",\"type\":\"bool\"},{\"internalType\":\"uint256\",\"name\":\"deviationBps\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"pusher\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"renounceOwnership\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"checkOracle_\",\"type\":\"address\"}],\"name\":\"setCheckOracle\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"uint256\",\"name\":\"maxDiffBps_\",\"type\":\"uint256\"}],\"name\":\"setMaxDiffBps\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"}],\"name\":\"setPrice\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"int256\",\"name\":\"price\",\"type\":\"int256\"}],\"name\":\"setPriceUnchecked\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"pusher_\",\"type\":\"address\"}],\"name\":\"setPusher\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"source_\",\"type\":\"address\"}],\"name\":\"setSource\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"thresholdAdmin_\",\"type\":\"address\"}],\"name\":\"setThresholdAdmin\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"source\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"sourceUpdatedAt\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"thresholdAdmin\",\"outputs\":[{\"internalType\":\"address\",\"name\":\"\",\"type\":\"address\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[{\"internalType\":\"address\",\"name\":\"newOwner\",\"type\":\"address\"}],\"name\":\"transferOwnership\",\"outputs\":[],\"stateMutability\":\"nonpayable\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"version\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"},{\"inputs\":[],\"name\":\"voidedSourceAt\",\"outputs\":[{\"internalType\":\"uint256\",\"name\":\"\",\"type\":\"uint256\"}],\"stateMutability\":\"view\",\"type\":\"function\"}],\"devdoc\":{\"kind\":\"dev\",\"methods\":{\"owner()\":{\"details\":\"Returns the address of the current owner.\"},\"renounceOwnership()\":{\"details\":\"Leaves the contract without owner. It will not be possible to call `onlyOwner` functions anymore. Can only be called by the current owner. NOTE: Renouncing ownership will leave the contract without an owner, thereby removing any functionality that is only available to the owner.\"},\"transferOwnership(address)\":{\"details\":\"Transfers ownership of the contract to a new account (`newOwner`). Can only be called by the current owner.\"}},\"version\":1},\"userdoc\":{\"events\":{\"PriceSetUnchecked(uint80,int256,int256)\":{\"notice\":\"Emitted when the owner pushes a price without the deviation check. `checkPrice` is 0 when the check oracle was unavailable.\"}},\"kind\":\"user\",\"methods\":{\"MAX_SOURCE_LEAD()\":{\"notice\":\"How far ahead of the block a source round may be dated. DIA stamps its rounds a few seconds into the future; a round dated further out is refused, since as the cursor it would make every honest round until then look stale.\"},\"checkOracle()\":{\"notice\":\"The check feed, or `address(0)` while pushes are unchecked.\"},\"checkPrice()\":{\"notice\":\"The check feed's current price, normalised to this oracle's decimals. `ok` is false when the feed is unusable or unset.\"},\"checked()\":{\"notice\":\"Whether pushes are checked at all: false while `checkOracle` is unset.\"},\"previewPoke()\":{\"notice\":\"Whether `poke()` would store the source's latest round right now. `deviationBps` is reported whenever both feeds answer, also for a round `poke` would refuse as stale.\"},\"previewSetPrice(int256)\":{\"notice\":\"Whether `setPrice(price)` would be accepted right now, and by how much `price` deviates from the check feed. `deviationBps` is 0 when the check price is unavailable, and when no check feed is set (every positive price is accepted then).\"},\"setPrice(int256)\":{\"notice\":\"Pushes `price`, provided it sits within `maxDiffBps` of the check feed, or unconditionally while no check feed is set. Callable by the pusher or the owner.\"},\"setPriceUnchecked(int256)\":{\"notice\":\"Pushes `price` without consulting the check feed. Owner only; the escape hatch for a dead or wrong check feed.\"},\"setSource(address)\":{\"notice\":\"Swaps the source. The next `poke` copies the new source's latest round, checked as usual.Swaps the source. A new source's latest round is eligible on the next `poke`, checked as usual; reapplying the current source keeps the cursor.\"},\"sourceUpdatedAt()\":{\"notice\":\"Source timestamp of the seed or the last round copied by `poke`.\"},\"thresholdAdmin()\":{\"notice\":\"May set `maxDiffBps` besides the owner; nothing else.\"},\"voidedSourceAt()\":{\"notice\":\"A future-dated source round that was visible when a price was set by hand; that exact round can never be copied. 0 when none.\"}},\"notice\":\"A CheckedOracle fed from a source feed (DIA) instead of a pusher. The constructor applies the timestamp and band checks to the source seed. Anyone may `poke()`: it copies the source's latest round when that round is newer than the last one copied and within `maxDiffBps` of the check feed, and reverts otherwise, leaving the stored price as it was. The check feed can only veto a round, so every stored price is a source price (or an owner push via the inherited `setPrice` / `setPriceUnchecked`, which also move the source cutoff to that moment). `thresholdAdmin` can retune `maxDiffBps` without a full governance cycle and nothing else.\",\"version\":1}},\"settings\":{\"compilationTarget\":{\"contracts/GatedOracle.sol\":\"GatedOracle\"},\"evmVersion\":\"berlin\",\"libraries\":{},\"metadata\":{\"bytecodeHash\":\"ipfs\",\"useLiteralContent\":true},\"optimizer\":{\"enabled\":true,\"runs\":100000},\"remappings\":[]},\"sources\":{\"contracts/CheckedOracle.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\nimport {ManagedOracle} from \\\"./ManagedOracle.sol\\\";\\nimport {ICheckedOracle} from \\\"./interfaces/ICheckedOracle.sol\\\";\\nimport {IHydraChainlinkOracle} from \\\"./dependencies/hydra-chainlink/IHydraChainlinkOracle.sol\\\";\\n\\n/// @notice A ManagedOracle that refuses pushed prices which disagree with an\\n/// on-chain check feed (Hydration's EMA oracle precompile) by more than\\n/// `maxDiffBps`.\\n///\\n/// Threat model:\\n/// - The pushed price is the manipulation-prone side: a compromised relayer\\n///   key, a bad VAA, or a fat-fingered manual update can move it arbitrarily\\n///   in one call. ManagedOracle has no bound on it at all.\\n/// - The check feed is Hydration's pool EMA precompile. Moving it meaningfully\\n///   needs sustained imbalance, not a single transaction.\\n///\\n/// The check happens at write time, not at read time (cf. ClampedOracle): a\\n/// bad update is rejected outright rather than reported clamped, so reads stay\\n/// a plain storage load and the reported price is always exactly what was\\n/// pushed and accepted.\\n///\\n/// Roles:\\n/// - `pusher` may only push prices that pass the check. Compromising it caps\\n///   the damage at `maxDiffBps` around the pool EMA.\\n/// - `owner` (governance) configures the check feed, the band and the pusher,\\n///   and may push unchecked via `setPriceUnchecked` \\u2014 the escape hatch for a\\n///   dead check feed. Owner is therefore fully trusted, as in ManagedOracle.\\n///\\n/// Fail-closed: no usable check price (feed reverts or returns <= 0) means no\\n/// checked update. The price freezes at its last value until the feed\\n/// recovers, governance swaps the feed, or the owner pushes unchecked.\\n///\\n/// Unchecked mode: a `checkOracle` of `address(0)` means there is nothing to\\n/// check against, and `setPrice` stores every positive price as a plain\\n/// ManagedOracle would. This is for chains without an independent reference\\n/// for the asset (HDX/USD on Robinhood Chain): the oracle is deployed at the\\n/// address its consumers read from day one, and the owner switches a check on\\n/// later with `setCheckOracle` without touching anything downstream. A\\n/// non-zero check feed must answer a positive price when it is set, so a\\n/// typo cannot turn the feed into reject-everything.\\n///\\n/// The constructor price is not checked: deploying is an owner action, of the\\n/// same weight as `setPriceUnchecked`, and requiring the initial value to sit\\n/// inside the band would make a wrapper undeployable exactly when the managed\\n/// price legitimately diverges from the pool.\\ncontract CheckedOracle is ManagedOracle, ICheckedOracle {\\n    uint256 public constant MAX_BPS = 10_000;\\n\\n    /// @dev Upper bound on check-feed decimals; keeps the scaling factor sane.\\n    uint8 internal constant MAX_FEED_DECIMALS = 36;\\n\\n    address public override checkOracle;\\n    uint8 public override checkDecimals;\\n    uint256 public override maxDiffBps;\\n    address public override pusher;\\n\\n    modifier onlyPriceSetter() {\\n        if (msg.sender != pusher && msg.sender != owner())\\n            revert NotPriceSetter();\\n        _;\\n    }\\n\\n    constructor(\\n        string memory description_,\\n        uint256 version_,\\n        address initialOwner,\\n        int256 initialPrice,\\n        address checkOracle_,\\n        uint256 maxDiffBps_,\\n        address pusher_\\n    ) ManagedOracle(description_, version_, initialOwner, initialPrice) {\\n        _setCheckOracle(checkOracle_);\\n        _setMaxDiffBps(maxDiffBps_);\\n        _setPusher(pusher_);\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // price pushing\\n    // ---------------------------------------------------------------------\\n\\n    /// @notice Pushes `price`, provided it sits within `maxDiffBps` of the\\n    /// check feed, or unconditionally while no check feed is set. Callable by\\n    /// the pusher or the owner.\\n    function setPrice(int256 price) external virtual override onlyPriceSetter {\\n        if (price <= 0) revert InvalidPrice();\\n\\n        _requireInBand(price);\\n        _setPrice(price);\\n        _afterManualPrice();\\n    }\\n\\n    /// @notice Pushes `price` without consulting the check feed. Owner only;\\n    /// the escape hatch for a dead or wrong check feed.\\n    function setPriceUnchecked(int256 price) external override onlyOwner {\\n        (bool ok, uint256 check) = _checkPrice();\\n        uint80 roundId = _setPrice(price);\\n        _afterManualPrice();\\n\\n        emit PriceSetUnchecked(roundId, price, ok ? int256(check) : int256(0));\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // views\\n    // ---------------------------------------------------------------------\\n\\n    /// @notice Whether pushes are checked at all: false while `checkOracle` is\\n    /// unset.\\n    function checked() public view override returns (bool) {\\n        return checkOracle != address(0);\\n    }\\n\\n    /// @notice The check feed's current price, normalised to this oracle's\\n    /// decimals. `ok` is false when the feed is unusable or unset.\\n    function checkPrice() external view override returns (bool ok, int256 price) {\\n        uint256 check;\\n        (ok, check) = _checkPrice();\\n        return (ok, int256(check));\\n    }\\n\\n    /// @notice Whether `setPrice(price)` would be accepted right now, and by\\n    /// how much `price` deviates from the check feed. `deviationBps` is 0 when\\n    /// the check price is unavailable, and when no check feed is set (every\\n    /// positive price is accepted then).\\n    function previewSetPrice(\\n        int256 price\\n    ) external view virtual override returns (bool ok, uint256 deviationBps) {\\n        if (price <= 0) return (false, 0);\\n        if (!checked()) return (true, 0);\\n\\n        (bool hasCheck, uint256 check) = _checkPrice();\\n        if (!hasCheck) return (false, 0);\\n\\n        uint256 p = uint256(price);\\n        return (_withinBand(p, check), _deviationBps(p, check));\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // configuration (owner)\\n    // ---------------------------------------------------------------------\\n\\n    function setCheckOracle(address checkOracle_) external override onlyOwner {\\n        _setCheckOracle(checkOracle_);\\n    }\\n\\n    function setMaxDiffBps(uint256 maxDiffBps_) external virtual override onlyOwner {\\n        _setMaxDiffBps(maxDiffBps_);\\n    }\\n\\n    function setPusher(address pusher_) external override onlyOwner {\\n        _setPusher(pusher_);\\n    }\\n\\n    /// @dev `address(0)` switches checking off. Anything else must answer a\\n    /// positive price right now: enabling a check against a feed that does\\n    /// not answer would reject every push from this moment on.\\n    function _setCheckOracle(address checkOracle_) internal {\\n        uint8 feedDecimals = 0;\\n        if (checkOracle_ != address(0)) {\\n            feedDecimals = _feedDecimals(checkOracle_);\\n            if (!_feedAnswers(checkOracle_)) revert InvalidFeed();\\n        }\\n        checkOracle = checkOracle_;\\n        checkDecimals = feedDecimals;\\n\\n        emit CheckOracleUpdated(checkOracle_, feedDecimals);\\n    }\\n\\n    function _setMaxDiffBps(uint256 maxDiffBps_) internal {\\n        if (maxDiffBps_ > MAX_BPS) revert InvalidBps();\\n        maxDiffBps = maxDiffBps_;\\n\\n        emit MaxDiffBpsUpdated(maxDiffBps_);\\n    }\\n\\n    function _setPusher(address pusher_) internal {\\n        emit PusherUpdated(pusher, pusher_);\\n        pusher = pusher_;\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // internals\\n    // ---------------------------------------------------------------------\\n\\n    /// @dev Runs after a price set by hand \\u2014 owner or pusher. No-op here.\\n    function _afterManualPrice() internal virtual {}\\n\\n    function _requireInBand(int256 price) internal view {\\n        if (!checked()) return;\\n        (bool ok, uint256 check) = _checkPrice();\\n        if (!ok) revert CheckPriceUnavailable();\\n\\n        uint256 p = uint256(price);\\n        if (!_withinBand(p, check))\\n            revert PriceDeviationTooLarge(\\n                price,\\n                int256(check),\\n                _deviationBps(p, check),\\n                maxDiffBps\\n            );\\n    }\\n\\n    /// @dev Reads the check feed and rescales it to `decimals`. Any failure\\n    /// mode of the feed surfaces as `ok == false`, never as a revert.\\n    function _checkPrice() internal view returns (bool ok, uint256 price) {\\n        address feed = checkOracle;\\n        if (feed == address(0)) return (false, 0);\\n\\n        try IHydraChainlinkOracle(feed).latestAnswer() returns (int256 answer) {\\n            if (answer <= 0) return (false, 0);\\n            uint256 scaled = _scale(uint256(answer));\\n            return (scaled > 0, scaled);\\n        } catch {\\n            return (false, 0);\\n        }\\n    }\\n\\n    function _scale(uint256 answer) internal view returns (uint256) {\\n        uint8 d = checkDecimals;\\n        if (d == decimals) return answer;\\n        if (d < decimals) return answer * (10 ** uint256(decimals - d));\\n        return answer / (10 ** uint256(d - decimals));\\n    }\\n\\n    /// @dev |p - c| / c <= maxDiffBps / MAX_BPS, cross-multiplied so the band\\n    /// edges are exact rather than rounded.\\n    function _withinBand(uint256 p, uint256 c) internal view returns (bool) {\\n        uint256 diff = p > c ? p - c : c - p;\\n        return diff * MAX_BPS <= maxDiffBps * c;\\n    }\\n\\n    function _deviationBps(\\n        uint256 p,\\n        uint256 c\\n    ) internal pure returns (uint256) {\\n        uint256 diff = p > c ? p - c : c - p;\\n        return (diff * MAX_BPS) / c;\\n    }\\n\\n    /// @dev Whether `feed` currently answers a positive price.\\n    function _feedAnswers(address feed) internal view returns (bool) {\\n        try IHydraChainlinkOracle(feed).latestAnswer() returns (int256 answer) {\\n            return answer > 0;\\n        } catch {\\n            return false;\\n        }\\n    }\\n\\n    /// @dev Feeds that don't answer `decimals()` are assumed to match this\\n    /// oracle's own 8; the assumption is emitted in CheckOracleUpdated.\\n    function _feedDecimals(address feed) internal view returns (uint8) {\\n        try IHydraChainlinkOracle(feed).decimals() returns (uint8 d) {\\n            if (d > MAX_FEED_DECIMALS) revert InvalidFeed();\\n            return d;\\n        } catch {\\n            return decimals;\\n        }\\n    }\\n}\\n\",\"keccak256\":\"0xaf33851c6e005fe541df3542eb8ab8c1f6af4e5444ba3cfc9d0a3767d0028212\",\"license\":\"AGPL-3.0\"},\"contracts/GatedOracle.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\nimport {CheckedOracle} from \\\"./CheckedOracle.sol\\\";\\nimport {IGatedOracle} from \\\"./interfaces/IGatedOracle.sol\\\";\\nimport {AggregatorV3Interface} from \\\"./dependencies/chainlink/AggregatorV3Interface.sol\\\";\\n\\n/// @notice A CheckedOracle fed from a source feed (DIA) instead of a pusher.\\n/// The constructor applies the timestamp and band checks to the source seed.\\n/// Anyone may `poke()`: it copies the source's latest round when that round is\\n/// newer than the last one copied and within `maxDiffBps` of the check feed,\\n/// and reverts otherwise, leaving the stored price as it was. The check feed\\n/// can only veto a round, so every stored price is a source price (or an owner\\n/// push via the inherited `setPrice` / `setPriceUnchecked`, which also move the source cutoff\\n/// to that moment). `thresholdAdmin`\\n/// can retune `maxDiffBps` without a full governance cycle and nothing else.\\ncontract GatedOracle is CheckedOracle, IGatedOracle {\\n    /// @notice How far ahead of the block a source round may be dated. DIA stamps its rounds a few\\n    /// seconds into the future; a round dated further out is refused, since as the cursor it\\n    /// would make every honest round until then look stale.\\n    uint256 public constant MAX_SOURCE_LEAD = 60;\\n\\n    address public override source;\\n    uint256 public override sourceUpdatedAt;\\n    address public override thresholdAdmin;\\n    uint256 public override voidedSourceAt;\\n\\n    constructor(\\n        string memory description_,\\n        uint256 version_,\\n        address initialOwner,\\n        address source_,\\n        address checkOracle_,\\n        uint256 maxDiffBps_,\\n        address thresholdAdmin_\\n    )\\n        CheckedOracle(\\n            description_,\\n            version_,\\n            initialOwner,\\n            _seedFromSource(source_),\\n            checkOracle_,\\n            maxDiffBps_,\\n            address(0)\\n        )\\n    {\\n        _validateRound(latestAnswer(), sourceUpdatedAt);\\n        source = source_;\\n\\n        emit SourceUpdated(address(0), source_);\\n        _setThresholdAdmin(thresholdAdmin_);\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // price updates\\n    // ---------------------------------------------------------------------\\n\\n    function poke() external override returns (int256 price) {\\n        uint256 updatedAt;\\n        (price, updatedAt) = _sourceRound(source);\\n\\n        if (updatedAt <= sourceUpdatedAt)\\n            revert StaleSourceRound(updatedAt, sourceUpdatedAt);\\n        if (updatedAt == voidedSourceAt) revert VoidedSourceRound(updatedAt);\\n        _validateRound(price, updatedAt);\\n\\n        sourceUpdatedAt = updatedAt;\\n        uint80 roundId = _setPrice(price);\\n\\n        emit Poked(roundId, price, updatedAt);\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // views\\n    // ---------------------------------------------------------------------\\n\\n    /// @notice Whether `poke()` would store the source's latest round right\\n    /// now. `deviationBps` is reported whenever both feeds answer, also for a\\n    /// round `poke` would refuse as stale.\\n    function previewPoke()\\n        external\\n        view\\n        override\\n        returns (bool ok, int256 price, uint256 updatedAt, uint256 deviationBps)\\n    {\\n        bool live;\\n        (live, price, updatedAt) = _trySourceRound(source);\\n        if (!live) return (false, price, updatedAt, 0);\\n\\n        bool fresh = updatedAt > sourceUpdatedAt &&\\n            updatedAt <= block.timestamp + MAX_SOURCE_LEAD &&\\n            updatedAt != voidedSourceAt;\\n        if (!checked()) return (fresh, price, updatedAt, 0);\\n\\n        (bool hasCheck, uint256 check) = _checkPrice();\\n        if (!hasCheck) return (false, price, updatedAt, 0);\\n\\n        uint256 p = uint256(price);\\n        deviationBps = _deviationBps(p, check);\\n        ok = fresh && _withinBand(p, check);\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // configuration (owner)\\n    // ---------------------------------------------------------------------\\n\\n    /// @notice Swaps the source. The next `poke` copies the new source's\\n    /// latest round, checked as usual.\\n    /// @notice Swaps the source. A new source's latest round is eligible on the next `poke`,\\n    /// checked as usual; reapplying the current source keeps the cursor.\\n    function setSource(address source_) external override onlyOwner {\\n        if (source_ == address(this)) revert InvalidSource();\\n        _validateSource(source_);\\n\\n        emit SourceUpdated(source, source_);\\n        if (source_ != source) sourceUpdatedAt = 0;\\n        source = source_;\\n    }\\n\\n    function setMaxDiffBps(uint256 maxDiffBps_) external override {\\n        if (msg.sender != owner() && msg.sender != thresholdAdmin)\\n            revert NotThresholdSetter();\\n        _setMaxDiffBps(maxDiffBps_);\\n    }\\n\\n    function setThresholdAdmin(\\n        address thresholdAdmin_\\n    ) external override onlyOwner {\\n        _setThresholdAdmin(thresholdAdmin_);\\n    }\\n\\n    // ---------------------------------------------------------------------\\n    // internals\\n    // ---------------------------------------------------------------------\\n\\n    /// @dev A price set by hand also sets the source cutoff to now, so a source round published\\n    /// before the correction can't replace it on the next poke. A round already visible with a\\n    /// future timestamp would still pass the cutoff once the clock reaches it, so that exact round\\n    /// is voided \\u2014 the cursor itself isn't moved into the future, which would lock out every\\n    /// honest round in between.\\n    function _afterManualPrice() internal override {\\n        if (block.timestamp > sourceUpdatedAt) sourceUpdatedAt = block.timestamp;\\n        (bool live, , uint256 visible) = _trySourceRound(source);\\n        if (live && visible > sourceUpdatedAt) voidedSourceAt = visible;\\n    }\\n\\n    function _setThresholdAdmin(address thresholdAdmin_) internal {\\n        emit ThresholdAdminUpdated(thresholdAdmin, thresholdAdmin_);\\n        thresholdAdmin = thresholdAdmin_;\\n    }\\n\\n    /// @dev Capture one source observation for the parent constructor's price\\n    /// and our timestamp. The constructor body validates it once the check feed is set.\\n    function _seedFromSource(address source_) private returns (int256 price) {\\n        (price, sourceUpdatedAt) = _validateSource(source_);\\n    }\\n\\n    function _validateRound(int256 price, uint256 updatedAt) private view {\\n        if (updatedAt > block.timestamp + MAX_SOURCE_LEAD)\\n            revert FutureSourceRound(updatedAt, block.timestamp);\\n        _requireInBand(price);\\n    }\\n\\n    /// @dev The source must answer in this oracle's decimals and have a live\\n    /// round now.\\n    function _validateSource(\\n        address source_\\n    ) internal view returns (int256 price, uint256 updatedAt) {\\n        if (source_ == address(0)) revert InvalidSource();\\n        try AggregatorV3Interface(source_).decimals() returns (uint8 d) {\\n            if (d != decimals) revert InvalidSource();\\n        } catch {\\n            revert InvalidSource();\\n        }\\n        return _sourceRound(source_);\\n    }\\n\\n    function _sourceRound(\\n        address source_\\n    ) internal view returns (int256 price, uint256 updatedAt) {\\n        bool live;\\n        (live, price, updatedAt) = _trySourceRound(source_);\\n        if (!live) revert SourceUnavailable();\\n    }\\n\\n    function _trySourceRound(\\n        address source_\\n    ) internal view returns (bool live, int256 price, uint256 updatedAt) {\\n        try AggregatorV3Interface(source_).latestRoundData() returns (\\n            uint80,\\n            int256 answer,\\n            uint256,\\n            uint256 roundUpdatedAt,\\n            uint80\\n        ) {\\n            return (answer > 0 && roundUpdatedAt != 0, answer, roundUpdatedAt);\\n        } catch {\\n            return (false, 0, 0);\\n        }\\n    }\\n}\\n\",\"keccak256\":\"0x30dc04c2fca94feeec338026d8730ae47d5c27321e6a20d570941b60adc9e34f\",\"license\":\"AGPL-3.0\"},\"contracts/ManagedOracle.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\nimport {AggregatorV3Interface} from \\\"./dependencies/chainlink/AggregatorV3Interface.sol\\\";\\nimport {Ownable} from \\\"./dependencies/openzeppelin/contracts/Ownable.sol\\\";\\n\\ncontract ManagedOracle is AggregatorV3Interface, Ownable {\\n\\n    uint8 public constant decimals = 8;\\n\\n    struct RoundData {\\n        uint80 roundId;\\n        int256 answer;\\n        uint256 startedAt;\\n        uint256 updatedAt;\\n        uint80 answeredInRound;\\n    }\\n\\n    RoundData private currentRound;\\n    string private _description;\\n    uint256 private _version;\\n\\n    event PriceUpdated(uint80 indexed roundId, int256 answer, uint256 timestamp);\\n\\n    constructor(\\n        string memory description_,\\n        uint256 version_,\\n        address initialOwner,\\n        int256 initialPrice\\n    ) Ownable() {\\n        _description = description_;\\n        _version = version_;\\n\\n        transferOwnership(initialOwner);\\n\\n        currentRound = RoundData({\\n            roundId: 1,\\n            answer: initialPrice,\\n            startedAt: block.timestamp,\\n            updatedAt: block.timestamp,\\n            answeredInRound: 1\\n        });\\n\\n        emit PriceUpdated(1, initialPrice, block.timestamp);\\n    }\\n\\n    function setPrice(int256 price) external virtual onlyOwner {\\n        _setPrice(price);\\n    }\\n\\n    function _setPrice(int256 price) internal returns (uint80 roundId) {\\n        currentRound.roundId++;\\n        currentRound.answer = price;\\n        currentRound.startedAt = block.timestamp;\\n        currentRound.updatedAt = block.timestamp;\\n        currentRound.answeredInRound = currentRound.roundId;\\n\\n        emit PriceUpdated(currentRound.roundId, price, block.timestamp);\\n\\n        return currentRound.roundId;\\n    }\\n\\n    function latestRoundData()\\n    external\\n    view\\n    override\\n    returns (\\n        uint80 roundId,\\n        int256 answer,\\n        uint256 startedAt,\\n        uint256 updatedAt,\\n        uint80 answeredInRound\\n    )\\n    {\\n        return (\\n            currentRound.roundId,\\n            currentRound.answer,\\n            currentRound.startedAt,\\n            currentRound.updatedAt,\\n            currentRound.answeredInRound\\n        );\\n    }\\n\\n    function description() external view override returns (string memory) {\\n        return _description;\\n    }\\n\\n    function version() external view override returns (uint256) {\\n        return _version;\\n    }\\n\\n    function getRoundData(uint80 _roundId)\\n    external\\n    view\\n    override\\n    returns (\\n        uint80 roundId,\\n        int256 answer,\\n        uint256 startedAt,\\n        uint256 updatedAt,\\n        uint80 answeredInRound\\n    )\\n    {\\n        // For simplicity, always return latest round data, historical data is not needed\\n        return this.latestRoundData();\\n    }\\n\\n    function latestAnswer() public view returns (int256) {\\n        return currentRound.answer;\\n    }\\n\\n    function latestTimestamp() external view returns (uint256) {\\n        return currentRound.updatedAt;\\n    }\\n\\n    function latestRound() external view returns (uint256) {\\n        return currentRound.roundId;\\n    }\\n\\n    function getAnswer(uint256 roundId) external view returns (int256) {\\n        // For simplicity, always return latest round data, historical data is not needed\\n        return currentRound.answer;\\n    }\\n\\n    function getTimestamp(uint256 roundId) external view returns (uint256) {\\n        // For simplicity, always return latest round data, historical data is not needed\\n        return currentRound.updatedAt;\\n    }\\n}\\n\",\"keccak256\":\"0xc92269078b60decf9f5ad48d47f54f578789477c9afe2880743f997c1283b151\",\"license\":\"AGPL-3.0\"},\"contracts/dependencies/chainlink/AggregatorV3Interface.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n// Chainlink Contracts v0.8\\npragma solidity ^0.8.0;\\n\\n// solhint-disable-next-line interface-starts-with-i\\ninterface AggregatorV3Interface {\\n  function decimals() external view returns (uint8);\\n\\n  function description() external view returns (string memory);\\n\\n  function version() external view returns (uint256);\\n\\n  function getRoundData(\\n    uint80 _roundId\\n  ) external view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);\\n\\n  function latestRoundData()\\n    external\\n    view\\n    returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);\\n}\\n\",\"keccak256\":\"0xe86ddb6edb733d5d448cb965065f07c0c7d5369d636258a882019157fc1d8a06\",\"license\":\"MIT\"},\"contracts/dependencies/hydra-chainlink/IHydraChainlinkOracle.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.10;\\n\\ninterface IHydraChainlinkOracle {\\n    function latestAnswer() external view returns (int256);\\n\\n    function getAnswer(uint256 roundId) external view returns (int256);\\n\\n    function decimals() external view returns (uint8);\\n}\\n\",\"keccak256\":\"0x1f80d3cb2d88d9073a981947a4dd22c075d668456823cbeb53f9339d7f2c7423\",\"license\":\"MIT\"},\"contracts/dependencies/openzeppelin/contracts/Context.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\npragma solidity ^0.8.0;\\n\\n/*\\n * @dev Provides information about the current execution context, including the\\n * sender of the transaction and its data. While these are generally available\\n * via msg.sender and msg.data, they should not be accessed in such a direct\\n * manner, since when dealing with GSN meta-transactions the account sending and\\n * paying for execution may not be the actual sender (as far as an application\\n * is concerned).\\n *\\n * This contract is only required for intermediate, library-like contracts.\\n */\\nabstract contract Context {\\n  function _msgSender() internal view virtual returns (address payable) {\\n    return payable(msg.sender);\\n  }\\n\\n  function _msgData() internal view virtual returns (bytes memory) {\\n    this; // silence state mutability warning without generating bytecode - see https://github.com/ethereum/solidity/issues/2691\\n    return msg.data;\\n  }\\n}\\n\",\"keccak256\":\"0xc0df5ebb2c3d8b4509464c40a88cc51e5e5f5e4a26fafc909330e9bb2658f641\",\"license\":\"MIT\"},\"contracts/dependencies/openzeppelin/contracts/Ownable.sol\":{\"content\":\"// SPDX-License-Identifier: MIT\\n\\npragma solidity ^0.8.0;\\n\\nimport './Context.sol';\\n\\n/**\\n * @dev Contract module which provides a basic access control mechanism, where\\n * there is an account (an owner) that can be granted exclusive access to\\n * specific functions.\\n *\\n * By default, the owner account will be the one that deploys the contract. This\\n * can later be changed with {transferOwnership}.\\n *\\n * This module is used through inheritance. It will make available the modifier\\n * `onlyOwner`, which can be applied to your functions to restrict their use to\\n * the owner.\\n */\\ncontract Ownable is Context {\\n  address private _owner;\\n\\n  event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);\\n\\n  /**\\n   * @dev Initializes the contract setting the deployer as the initial owner.\\n   */\\n  constructor() {\\n    address msgSender = _msgSender();\\n    _owner = msgSender;\\n    emit OwnershipTransferred(address(0), msgSender);\\n  }\\n\\n  /**\\n   * @dev Returns the address of the current owner.\\n   */\\n  function owner() public view returns (address) {\\n    return _owner;\\n  }\\n\\n  /**\\n   * @dev Throws if called by any account other than the owner.\\n   */\\n  modifier onlyOwner() {\\n    require(_owner == _msgSender(), 'Ownable: caller is not the owner');\\n    _;\\n  }\\n\\n  /**\\n   * @dev Leaves the contract without owner. It will not be possible to call\\n   * `onlyOwner` functions anymore. Can only be called by the current owner.\\n   *\\n   * NOTE: Renouncing ownership will leave the contract without an owner,\\n   * thereby removing any functionality that is only available to the owner.\\n   */\\n  function renounceOwnership() public virtual onlyOwner {\\n    emit OwnershipTransferred(_owner, address(0));\\n    _owner = address(0);\\n  }\\n\\n  /**\\n   * @dev Transfers ownership of the contract to a new account (`newOwner`).\\n   * Can only be called by the current owner.\\n   */\\n  function transferOwnership(address newOwner) public virtual onlyOwner {\\n    require(newOwner != address(0), 'Ownable: new owner is the zero address');\\n    emit OwnershipTransferred(_owner, newOwner);\\n    _owner = newOwner;\\n  }\\n}\\n\",\"keccak256\":\"0x3ce185c4f579e32006f8893dbfdc1b5d878c0e2cafd1508f7ceb081698bc81f9\",\"license\":\"MIT\"},\"contracts/interfaces/ICheckedOracle.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\ninterface ICheckedOracle {\\n    error InvalidFeed();\\n    error InvalidBps();\\n    error InvalidPrice();\\n    error NotPriceSetter();\\n    error CheckPriceUnavailable();\\n    error PriceDeviationTooLarge(\\n        int256 price,\\n        int256 checkPrice,\\n        uint256 deviationBps,\\n        uint256 maxDiffBps\\n    );\\n\\n    event CheckOracleUpdated(address indexed checkOracle, uint8 checkDecimals);\\n    event MaxDiffBpsUpdated(uint256 maxDiffBps);\\n    event PusherUpdated(\\n        address indexed previousPusher,\\n        address indexed newPusher\\n    );\\n    /// @notice Emitted when the owner pushes a price without the deviation\\n    /// check. `checkPrice` is 0 when the check oracle was unavailable.\\n    event PriceSetUnchecked(\\n        uint80 indexed roundId,\\n        int256 price,\\n        int256 checkPrice\\n    );\\n\\n    /// @notice The check feed, or `address(0)` while pushes are unchecked.\\n    function checkOracle() external view returns (address);\\n\\n    /// @notice False while no check feed is set: every positive push is stored.\\n    function checked() external view returns (bool);\\n\\n    function checkDecimals() external view returns (uint8);\\n\\n    function maxDiffBps() external view returns (uint256);\\n\\n    function pusher() external view returns (address);\\n\\n    function checkPrice() external view returns (bool ok, int256 price);\\n\\n    function previewSetPrice(\\n        int256 price\\n    ) external view returns (bool ok, uint256 deviationBps);\\n\\n    function setPriceUnchecked(int256 price) external;\\n\\n    function setCheckOracle(address checkOracle_) external;\\n\\n    function setMaxDiffBps(uint256 maxDiffBps_) external;\\n\\n    function setPusher(address pusher_) external;\\n}\\n\",\"keccak256\":\"0xab50615aa1fef8579ba0790a8246cfa82639c6620483806fad44fb311339d0aa\",\"license\":\"AGPL-3.0\"},\"contracts/interfaces/IGatedOracle.sol\":{\"content\":\"// SPDX-License-Identifier: AGPL-3.0\\npragma solidity ^0.8.10;\\n\\ninterface IGatedOracle {\\n    error InvalidSource();\\n    error SourceUnavailable();\\n    error StaleSourceRound(uint256 updatedAt, uint256 sourceUpdatedAt);\\n    error FutureSourceRound(uint256 updatedAt, uint256 blockTimestamp);\\n    error NotThresholdSetter();\\n    error VoidedSourceRound(uint256 updatedAt);\\n\\n    event SourceUpdated(address indexed previousSource, address indexed newSource);\\n    event Poked(uint80 indexed roundId, int256 price, uint256 sourceUpdatedAt);\\n    event ThresholdAdminUpdated(address indexed previousAdmin, address indexed newAdmin);\\n\\n    function source() external view returns (address);\\n\\n    /// @notice Source timestamp of the seed or the last round copied by `poke`.\\n    function sourceUpdatedAt() external view returns (uint256);\\n\\n    /// @notice A future-dated source round that was visible when a price was set by hand; that\\n    /// exact round can never be copied. 0 when none.\\n    function voidedSourceAt() external view returns (uint256);\\n\\n    function poke() external returns (int256 price);\\n\\n    function previewPoke()\\n        external\\n        view\\n        returns (bool ok, int256 price, uint256 updatedAt, uint256 deviationBps);\\n\\n    function setSource(address source_) external;\\n\\n    /// @notice May set `maxDiffBps` besides the owner; nothing else.\\n    function thresholdAdmin() external view returns (address);\\n\\n    function setThresholdAdmin(address thresholdAdmin_) external;\\n}\\n\",\"keccak256\":\"0x274a795209071c6c3d0f5ae097f21ca822da464bc5f99e72a5c86e173225268b\",\"license\":\"AGPL-3.0\"}},\"version\":1}",
+  "bytecode": "0x60806040523480156200001157600080fd5b506040516200301938038062003019833981016040819052620000349162000b4a565b8686866200004287620001ec565b86866000868686868433600080546001600160a01b0319166001600160a01b03831690811782556040519293509160008051602062002ff9833981519152908290a35083516200009a90600690602087019062000a76565b506007839055620000ab8262000202565b6040805160a081018252600180825260208083018590524283850181905260608401819052608090930182905281546001600160501b0319908116831783556002869055600384905560048490556005805490911683179055835185815290810192909252917f7d8cee5d1217e47a14a662098e84a7758580aaf78f430c07c543249234e867bf910160405180910390a25050505062000151836200031360201b60201c565b6200015c82620003c2565b620001678162000421565b505050505050506200018b620001826200047d60201b60201c565b600c5462000483565b600b80546001600160a01b0319166001600160a01b0386169081179091556040516000907f118c5b2a5f8dce0df09fd37bd66c04646b72dd8fb696890f3f561c3e43cf00d6908290a3620001df81620004ca565b5050505050505062000f31565b6000620001f98262000526565b600c5592915050565b6000546001600160a01b03163314620002625760405162461bcd60e51b815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e657260448201526064015b60405180910390fd5b6001600160a01b038116620002c95760405162461bcd60e51b815260206004820152602660248201527f4f776e61626c653a206e6577206f776e657220697320746865207a65726f206160448201526564647265737360d01b606482015260840162000259565b600080546040516001600160a01b038085169392169160008051602062002ff983398151915291a3600080546001600160a01b0319166001600160a01b0392909216919091179055565b60006001600160a01b038216156200035b57620003308262000606565b90506200033d82620006a3565b6200035b576040516301f86e1760e41b815260040160405180910390fd5b600880546001600160a01b0384166001600160a81b03199091168117600160a01b60ff851690810291909117909255604051918252907f4226e3f21014f6f9205a77c3fea0267ddfa4b781ad7ee7dd1834ab2c815176e89060200160405180910390a25050565b612710811115620003e65760405163c6cc5d7f60e01b815260040160405180910390fd5b60098190556040518181527f773f46ef9d55c5193f738cfa74f463e66f77e294b487ec132aaf30c69dad02549060200160405180910390a150565b600a546040516001600160a01b038084169216907fb12fd8455a0e933618727b31763a89916bf45076863b7cfb5713c69e665357c190600090a3600a80546001600160a01b0319166001600160a01b0392909216919091179055565b60025490565b62000490603c4262000c9d565b811115620004bb57604051637eff7e5560e11b81526004810182905242602482015260440162000259565b620004c68262000718565b5050565b600d546040516001600160a01b038084169216907f7ae531461567132db81ba1645e4ce3aa89151ef2fdff881f611ba892cd9b3e6290600090a3600d80546001600160a01b0319166001600160a01b0392909216919091179055565b6000806001600160a01b0383166200055157604051638154374b60e01b815260040160405180910390fd5b826001600160a01b031663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015620005ae575060408051601f3d908101601f19168201909252620005ab9181019062000cb8565b60015b620005cc57604051638154374b60e01b815260040160405180910390fd5b60ff8116600814620005f157604051638154374b60e01b815260040160405180910390fd5b50620005fd83620007b5565b91509150915091565b6000816001600160a01b031663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa92505050801562000665575060408051601f3d908101601f19168201909252620006629181019062000cb8565b60015b6200067257506008919050565b602460ff8216111562000698576040516301f86e1760e41b815260040160405180910390fd5b92915050565b919050565b6000816001600160a01b03166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa92505050801562000702575060408051601f3d908101601f19168201909252620006ff9181019062000cdd565b60015b6200070f57506000919050565b60001292915050565b6008546001600160a01b03166200072c5750565b60008062000739620007f0565b91509150816200075c57604051632381cb5b60e21b815260040160405180910390fd5b82620007698183620008af565b620007af5783826200077c838262000902565b60095460405163d61a70c360e01b8152600481019490945260248401929092526044830152606482015260840162000259565b50505050565b60008080620007c48462000950565b9094509250905080620007ea57604051636571caf760e01b815260040160405180910390fd5b50915091565b60085460009081906001600160a01b0316806200081257506000928392509050565b806001600160a01b03166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa9250505080156200086f575060408051601f3d908101601f191682019092526200086c9181019062000cdd565b60015b6200087f57506000928392509050565b60008113620008945750600093849350915050565b6000620008a182620009ee565b801515969095509350505050565b600080828411620008cc57620008c6848462000cf7565b620008d8565b620008d8838562000cf7565b905082600954620008ea919062000d11565b620008f86127108362000d11565b1115949350505050565b6000808284116200091f5762000919848462000cf7565b6200092b565b6200092b838562000cf7565b9050826200093c6127108362000d11565b62000948919062000d33565b949350505050565b6000806000836001600160a01b031663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa925050508015620009b2575060408051601f3d908101601f19168201909252620009af9181019062000d6e565b60015b620009c657506000915081905080620009e7565b600084138015620009d657508115155b97509295509350620009e792505050565b9193909250565b60088054600091600160a01b90910460ff169081141562000a10575090919050565b600860ff8216101562000a4d5762000a2a81600862000dc3565b62000a3a9060ff16600a62000ee6565b62000a46908462000d11565b9392505050565b62000a5a60088262000dc3565b62000a6a9060ff16600a62000ee6565b62000a46908462000d33565b82805462000a849062000ef4565b90600052602060002090601f01602090048101928262000aa8576000855562000af3565b82601f1062000ac357805160ff191683800117855562000af3565b8280016001018555821562000af3579182015b8281111562000af357825182559160200191906001019062000ad6565b5062000b0192915062000b05565b5090565b5b8082111562000b01576000815560010162000b06565b634e487b7160e01b600052604160045260246000fd5b80516001600160a01b03811681146200069e57600080fd5b600080600080600080600060e0888a03121562000b6657600080fd5b87516001600160401b038082111562000b7e57600080fd5b818a0191508a601f83011262000b9357600080fd5b81518181111562000ba85762000ba862000b1c565b604051601f8201601f19908116603f0116810190838211818310171562000bd35762000bd362000b1c565b81604052828152602093508d8484870101111562000bf057600080fd5b600091505b8282101562000c14578482018401518183018501529083019062000bf5565b8282111562000c265760008484830101525b809b50505050808a01519750505062000c426040890162000b32565b945062000c526060890162000b32565b935062000c626080890162000b32565b925060a0880151915062000c7960c0890162000b32565b905092959891949750929550565b634e487b7160e01b600052601160045260246000fd5b6000821982111562000cb35762000cb362000c87565b500190565b60006020828403121562000ccb57600080fd5b815160ff8116811462000a4657600080fd5b60006020828403121562000cf057600080fd5b5051919050565b60008282101562000d0c5762000d0c62000c87565b500390565b600081600019048311821515161562000d2e5762000d2e62000c87565b500290565b60008262000d5157634e487b7160e01b600052601260045260246000fd5b500490565b80516001600160501b03811681146200069e57600080fd5b600080600080600060a0868803121562000d8757600080fd5b62000d928662000d56565b945060208601519350604086015192506060860151915062000db76080870162000d56565b90509295509295909350565b600060ff821660ff84168082101562000de05762000de062000c87565b90039392505050565b600181815b8085111562000e2a57816000190482111562000e0e5762000e0e62000c87565b8085161562000e1c57918102915b93841c939080029062000dee565b509250929050565b60008262000e435750600162000698565b8162000e525750600062000698565b816001811462000e6b576002811462000e765762000e96565b600191505062000698565b60ff84111562000e8a5762000e8a62000c87565b50506001821b62000698565b5060208310610133831016604e8410600b841016171562000ebb575081810a62000698565b62000ec7838362000de9565b806000190482111562000ede5762000ede62000c87565b029392505050565b600062000a46838362000e32565b600181811c9082168062000f0957607f821691505b6020821081141562000f2b57634e487b7160e01b600052602260045260246000fd5b50919050565b6120b88062000f416000396000f3fe608060405234801561001057600080fd5b50600436106102415760003560e01c80638fc3047d11610145578063d3f5ee2d116100bd578063f40a1cbf1161008c578063fd967f4711610071578063fd967f4714610550578063feaf968c14610559578063ff208a8a1461057d57600080fd5b8063f40a1cbf14610534578063f7a308061461053d57600080fd5b8063d3f5ee2d146104e5578063df9122be146104ee578063f019f63914610501578063f2fde38b1461052157600080fd5b8063ad30f13211610114578063b633620c116100f9578063b633620c146104b4578063ba8e8e8e146104c9578063c8361188146104dc57600080fd5b8063ad30f1321461048c578063b5ab58dc1461049f57600080fd5b80638fc3047d146103fd5780639a6fc8f51461041c578063a6d8033314610466578063a80269121461047957600080fd5b80635e297d21116101d857806367e828bf116101a75780637284e4161161018c5780637284e416146103c25780638205bf6a146103d75780638da5cb5b146103df57600080fd5b806367e828bf1461039a578063715018a6146103ba57600080fd5b80635e297d21146103345780635e951d2b1461035457806361c1eefe1461035c578063668a0f021461038657600080fd5b806350d25bcd1161021457806350d25bcd146102ea57806354fd4d50146102f25780635781c552146102fa578063594ef6821461031f57600080fd5b80631817835814610246578063261e563614610261578063313ce567146102a657806343225125146102c0575b600080fd5b61024e610590565b6040519081526020015b60405180910390f35b6008546102819073ffffffffffffffffffffffffffffffffffffffff1681565b60405173ffffffffffffffffffffffffffffffffffffffff9091168152602001610258565b6102ae600881565b60405160ff9091168152602001610258565b60085460405173ffffffffffffffffffffffffffffffffffffffff90911615158152602001610258565b60025461024e565b60075461024e565b6008546102ae9074010000000000000000000000000000000000000000900460ff1681565b61033261032d366004611c54565b6106b6565b005b600d546102819073ffffffffffffffffffffffffffffffffffffffff1681565b61024e603c81565b610364610743565b6040805194151585526020850193909352918301526060820152608001610258565b60015469ffffffffffffffffffff1661024e565b600b546102819073ffffffffffffffffffffffffffffffffffffffff1681565b61033261083a565b6103ca61092a565b6040516102589190611c8a565b60045461024e565b60005473ffffffffffffffffffffffffffffffffffffffff16610281565b6104056109bc565b604080519215158352602083019190915201610258565b61042f61042a366004611d15565b6109d3565b6040805169ffffffffffffffffffff968716815260208101959095528401929092526060830152909116608082015260a001610258565b610332610474366004611c54565b610a5c565b610332610487366004611c54565b610ae6565b61033261049a366004611d32565b610c78565b61024e6104ad366004611d32565b5060025490565b61024e6104c2366004611d32565b5060045490565b6103326104d7366004611d32565b610d78565b61024e600c5481565b61024e600e5481565b6103326104fc366004611c54565b610df8565b600a546102819073ffffffffffffffffffffffffffffffffffffffff1681565b61033261052f366004611c54565b610e82565b61024e60095481565b61033261054b366004611d32565b611033565b61024e61271081565b60015460025460035460045460055469ffffffffffffffffffff948516941661042f565b61040561058b366004611d32565b6110fe565b600b5460009081906105b79073ffffffffffffffffffffffffffffffffffffffff1661117f565b600c549193509150811161060e57600c546040517fe08600cb000000000000000000000000000000000000000000000000000000008152610605918391600401918252602082015260400190565b60405180910390fd5b600e5481141561064d576040517f3d1c085f00000000000000000000000000000000000000000000000000000000815260048101829052602401610605565b61065782826111d1565b600c81905560006106678361122b565b604080518581526020810185905291925069ffffffffffffffffffff8316917f92ff7bacf3e599a8527ec5d5cbc6f240a2ad4d33bdb4bb61f243c7d2e17382f5910160405180910390a2505090565b60005473ffffffffffffffffffffffffffffffffffffffff163314610737576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b61074081611303565b50565b600b5460009081908190819081906107709073ffffffffffffffffffffffffffffffffffffffff16611391565b9095509350905080610789575060009350839050610834565b6000600c54841180156107a657506107a2603c42611d7a565b8411155b80156107b45750600e548414155b90506107d760085473ffffffffffffffffffffffffffffffffffffffff16151590565b6107e8579450600091506108349050565b6000806107f3611453565b915091508161080d57506000965086935061083492505050565b866108188183611542565b955083801561082c575061082c8183611588565b985050505050505b90919293565b60005473ffffffffffffffffffffffffffffffffffffffff1633146108bb576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b6000805460405173ffffffffffffffffffffffffffffffffffffffff909116907f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0908390a3600080547fffffffffffffffffffffffff0000000000000000000000000000000000000000169055565b60606006805461093990611d92565b80601f016020809104026020016040519081016040528092919081815260200182805461096590611d92565b80156109b25780601f10610987576101008083540402835291602001916109b2565b820191906000526020600020905b81548152906001019060200180831161099557829003601f168201915b5050505050905090565b60008060006109c9611453565b9094909350915050565b60008060008060003073ffffffffffffffffffffffffffffffffffffffff1663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa158015610a26573d6000803e3d6000fd5b505050506040513d601f19601f82011682018060405250810190610a4a9190611de6565b939a9299509097509550909350915050565b60005473ffffffffffffffffffffffffffffffffffffffff163314610add576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b610740816115d1565b60005473ffffffffffffffffffffffffffffffffffffffff163314610b67576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b73ffffffffffffffffffffffffffffffffffffffff8116301415610bb7576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b610bc0816116d6565b5050600b5460405173ffffffffffffffffffffffffffffffffffffffff8084169216907f118c5b2a5f8dce0df09fd37bd66c04646b72dd8fb696890f3f561c3e43cf00d690600090a3600b5473ffffffffffffffffffffffffffffffffffffffff828116911614610c31576000600c555b600b80547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b60005473ffffffffffffffffffffffffffffffffffffffff163314610cf9576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b600080610d04611453565b915091506000610d138461122b565b9050610d1d611831565b8069ffffffffffffffffffff167fccd88df54c66043e40d3112afb36727eccfc2fabcf4bbab273378aa92331c52b8585610d58576000610d5a565b845b6040805192835260208301919091520160405180910390a250505050565b60005473ffffffffffffffffffffffffffffffffffffffff163314801590610db85750600d5473ffffffffffffffffffffffffffffffffffffffff163314155b15610def576040517f7198d9e300000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b61074081611885565b60005473ffffffffffffffffffffffffffffffffffffffff163314610e79576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b610740816118fc565b60005473ffffffffffffffffffffffffffffffffffffffff163314610f03576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b73ffffffffffffffffffffffffffffffffffffffff8116610fa6576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820152602660248201527f4f776e61626c653a206e6577206f776e657220697320746865207a65726f206160448201527f64647265737300000000000000000000000000000000000000000000000000006064820152608401610605565b6000805460405173ffffffffffffffffffffffffffffffffffffffff808516939216917f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e091a3600080547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b600a5473ffffffffffffffffffffffffffffffffffffffff163314801590611073575060005473ffffffffffffffffffffffffffffffffffffffff163314155b156110aa576040517f6bc4042200000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b600081136110e3576040517ebfc92100000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b6110ec8161198a565b6110f58161122b565b50610740611831565b6000806000831361111457506000928392509050565b60085473ffffffffffffffffffffffffffffffffffffffff1661113d5750600192600092509050565b600080611148611453565b915091508161115e575060009485945092505050565b846111698183611588565b6111738284611542565b94509450505050915091565b600080600061118d84611391565b90945092509050806111cb576040517f6571caf700000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b50915091565b6111dc603c42611d7a565b81111561121e576040517ffdfefcaa00000000000000000000000000000000000000000000000000000000815260048101829052426024820152604401610605565b6112278261198a565b5050565b6001805460009169ffffffffffffffffffff909116908261124b83611e3e565b82546101009290920a69ffffffffffffffffffff8181021990931691831602179091556002849055426003819055600481905560015460058054919093167fffffffffffffffffffffffffffffffffffffffffffff0000000000000000000090911681179092556040805186815260208101929092529192507f7d8cee5d1217e47a14a662098e84a7758580aaf78f430c07c543249234e867bf910160405180910390a2505060015469ffffffffffffffffffff1690565b600a5460405173ffffffffffffffffffffffffffffffffffffffff8084169216907fb12fd8455a0e933618727b31763a89916bf45076863b7cfb5713c69e665357c190600090a3600a80547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b60008060008373ffffffffffffffffffffffffffffffffffffffff1663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa92505050801561141b575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016820190925261141891810190611de6565b60015b61142d5750600091508190508061144c565b60008413801561143c57508115155b9750929550935061144c92505050565b9193909250565b600854600090819073ffffffffffffffffffffffffffffffffffffffff168061148157506000928392509050565b8073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015611506575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016820190925261150391810190611e68565b60015b61151557506000928392509050565b600081136115295750600093849350915050565b600061153482611a5c565b801515969095509350505050565b60008082841161155b576115568484611e81565b611565565b6115658385611e81565b90508261157461271083611e98565b61157e9190611ed5565b9150505b92915050565b6000808284116115a15761159c8484611e81565b6115ab565b6115ab8385611e81565b9050826009546115bb9190611e98565b6115c761271083611e98565b1115949350505050565b600073ffffffffffffffffffffffffffffffffffffffff821615611639576115f882611ae7565b905061160382611bb8565b611639576040517f1f86e17000000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b6008805473ffffffffffffffffffffffffffffffffffffffff84167fffffffffffffffffffffff00000000000000000000000000000000000000000090911681177401000000000000000000000000000000000000000060ff851690810291909117909255604051918252907f4226e3f21014f6f9205a77c3fea0267ddfa4b781ad7ee7dd1834ab2c815176e89060200160405180910390a25050565b60008073ffffffffffffffffffffffffffffffffffffffff8316611726576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b8273ffffffffffffffffffffffffffffffffffffffff1663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa9250505080156117ab575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01682019092526117a891810190611f10565b60015b6117e1576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b60ff811660081461181e576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b506118288361117f565b91509150915091565b600c544211156118405742600c555b600b5460009081906118679073ffffffffffffffffffffffffffffffffffffffff16611391565b925050915081801561187a5750600c5481115b1561122757600e5550565b6127108111156118c1576040517fc6cc5d7f00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b60098190556040518181527f773f46ef9d55c5193f738cfa74f463e66f77e294b487ec132aaf30c69dad02549060200160405180910390a150565b600d5460405173ffffffffffffffffffffffffffffffffffffffff8084169216907f7ae531461567132db81ba1645e4ce3aa89151ef2fdff881f611ba892cd9b3e6290600090a3600d80547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b60085473ffffffffffffffffffffffffffffffffffffffff166119aa5750565b6000806119b5611453565b91509150816119f0576040517f8e072d6c00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b826119fb8183611588565b611a56578382611a0b8385611542565b6009546040517fd61a70c30000000000000000000000000000000000000000000000000000000081526004810194909452602484019290925260448301526064820152608401610605565b50505050565b600880546000917401000000000000000000000000000000000000000090910460ff1690811415611a8e575090919050565b600860ff82161015611ac457611aa5816008611f33565b611ab39060ff16600a612076565b611abd9084611e98565b9392505050565b611acf600882611f33565b611add9060ff16600a612076565b611abd9084611ed5565b60008173ffffffffffffffffffffffffffffffffffffffff1663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015611b6e575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0168201909252611b6b91810190611f10565b60015b611b7a57506008919050565b602460ff82161115611582576040517f1f86e17000000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b60008173ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015611c3f575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0168201909252611c3c91810190611e68565b60015b611c4b57506000919050565b60001292915050565b600060208284031215611c6657600080fd5b813573ffffffffffffffffffffffffffffffffffffffff81168114611abd57600080fd5b600060208083528351808285015260005b81811015611cb757858101830151858201604001528201611c9b565b81811115611cc9576000604083870101525b50601f017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016929092016040019392505050565b69ffffffffffffffffffff8116811461074057600080fd5b600060208284031215611d2757600080fd5b8135611abd81611cfd565b600060208284031215611d4457600080fd5b5035919050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60008219821115611d8d57611d8d611d4b565b500190565b600181811c90821680611da657607f821691505b60208210811415611de0577f4e487b7100000000000000000000000000000000000000000000000000000000600052602260045260246000fd5b50919050565b600080600080600060a08688031215611dfe57600080fd5b8551611e0981611cfd565b809550506020860151935060408601519250606086015191506080860151611e3081611cfd565b809150509295509295909350565b600069ffffffffffffffffffff80831681811415611e5e57611e5e611d4b565b6001019392505050565b600060208284031215611e7a57600080fd5b5051919050565b600082821015611e9357611e93611d4b565b500390565b6000817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0483118215151615611ed057611ed0611d4b565b500290565b600082611f0b577f4e487b7100000000000000000000000000000000000000000000000000000000600052601260045260246000fd5b500490565b600060208284031215611f2257600080fd5b815160ff81168114611abd57600080fd5b600060ff821660ff841680821015611f4d57611f4d611d4b565b90039392505050565b600181815b80851115611faf57817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff04821115611f9557611f95611d4b565b80851615611fa257918102915b93841c9390800290611f5b565b509250929050565b600082611fc657506001611582565b81611fd357506000611582565b8160018114611fe95760028114611ff35761200f565b6001915050611582565b60ff84111561200457612004611d4b565b50506001821b611582565b5060208310610133831016604e8410600b8410161715612032575081810a611582565b61203c8383611f56565b807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0482111561206e5761206e611d4b565b029392505050565b6000611abd8383611fb756fea2646970667358221220c1986e3e169f3017cacb0bc6a31b67c0a9da0a484e32d68ee15556abb41d67e864736f6c634300080a00338be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0",
+  "deployedBytecode": "0x608060405234801561001057600080fd5b50600436106102415760003560e01c80638fc3047d11610145578063d3f5ee2d116100bd578063f40a1cbf1161008c578063fd967f4711610071578063fd967f4714610550578063feaf968c14610559578063ff208a8a1461057d57600080fd5b8063f40a1cbf14610534578063f7a308061461053d57600080fd5b8063d3f5ee2d146104e5578063df9122be146104ee578063f019f63914610501578063f2fde38b1461052157600080fd5b8063ad30f13211610114578063b633620c116100f9578063b633620c146104b4578063ba8e8e8e146104c9578063c8361188146104dc57600080fd5b8063ad30f1321461048c578063b5ab58dc1461049f57600080fd5b80638fc3047d146103fd5780639a6fc8f51461041c578063a6d8033314610466578063a80269121461047957600080fd5b80635e297d21116101d857806367e828bf116101a75780637284e4161161018c5780637284e416146103c25780638205bf6a146103d75780638da5cb5b146103df57600080fd5b806367e828bf1461039a578063715018a6146103ba57600080fd5b80635e297d21146103345780635e951d2b1461035457806361c1eefe1461035c578063668a0f021461038657600080fd5b806350d25bcd1161021457806350d25bcd146102ea57806354fd4d50146102f25780635781c552146102fa578063594ef6821461031f57600080fd5b80631817835814610246578063261e563614610261578063313ce567146102a657806343225125146102c0575b600080fd5b61024e610590565b6040519081526020015b60405180910390f35b6008546102819073ffffffffffffffffffffffffffffffffffffffff1681565b60405173ffffffffffffffffffffffffffffffffffffffff9091168152602001610258565b6102ae600881565b60405160ff9091168152602001610258565b60085460405173ffffffffffffffffffffffffffffffffffffffff90911615158152602001610258565b60025461024e565b60075461024e565b6008546102ae9074010000000000000000000000000000000000000000900460ff1681565b61033261032d366004611c54565b6106b6565b005b600d546102819073ffffffffffffffffffffffffffffffffffffffff1681565b61024e603c81565b610364610743565b6040805194151585526020850193909352918301526060820152608001610258565b60015469ffffffffffffffffffff1661024e565b600b546102819073ffffffffffffffffffffffffffffffffffffffff1681565b61033261083a565b6103ca61092a565b6040516102589190611c8a565b60045461024e565b60005473ffffffffffffffffffffffffffffffffffffffff16610281565b6104056109bc565b604080519215158352602083019190915201610258565b61042f61042a366004611d15565b6109d3565b6040805169ffffffffffffffffffff968716815260208101959095528401929092526060830152909116608082015260a001610258565b610332610474366004611c54565b610a5c565b610332610487366004611c54565b610ae6565b61033261049a366004611d32565b610c78565b61024e6104ad366004611d32565b5060025490565b61024e6104c2366004611d32565b5060045490565b6103326104d7366004611d32565b610d78565b61024e600c5481565b61024e600e5481565b6103326104fc366004611c54565b610df8565b600a546102819073ffffffffffffffffffffffffffffffffffffffff1681565b61033261052f366004611c54565b610e82565b61024e60095481565b61033261054b366004611d32565b611033565b61024e61271081565b60015460025460035460045460055469ffffffffffffffffffff948516941661042f565b61040561058b366004611d32565b6110fe565b600b5460009081906105b79073ffffffffffffffffffffffffffffffffffffffff1661117f565b600c549193509150811161060e57600c546040517fe08600cb000000000000000000000000000000000000000000000000000000008152610605918391600401918252602082015260400190565b60405180910390fd5b600e5481141561064d576040517f3d1c085f00000000000000000000000000000000000000000000000000000000815260048101829052602401610605565b61065782826111d1565b600c81905560006106678361122b565b604080518581526020810185905291925069ffffffffffffffffffff8316917f92ff7bacf3e599a8527ec5d5cbc6f240a2ad4d33bdb4bb61f243c7d2e17382f5910160405180910390a2505090565b60005473ffffffffffffffffffffffffffffffffffffffff163314610737576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b61074081611303565b50565b600b5460009081908190819081906107709073ffffffffffffffffffffffffffffffffffffffff16611391565b9095509350905080610789575060009350839050610834565b6000600c54841180156107a657506107a2603c42611d7a565b8411155b80156107b45750600e548414155b90506107d760085473ffffffffffffffffffffffffffffffffffffffff16151590565b6107e8579450600091506108349050565b6000806107f3611453565b915091508161080d57506000965086935061083492505050565b866108188183611542565b955083801561082c575061082c8183611588565b985050505050505b90919293565b60005473ffffffffffffffffffffffffffffffffffffffff1633146108bb576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b6000805460405173ffffffffffffffffffffffffffffffffffffffff909116907f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e0908390a3600080547fffffffffffffffffffffffff0000000000000000000000000000000000000000169055565b60606006805461093990611d92565b80601f016020809104026020016040519081016040528092919081815260200182805461096590611d92565b80156109b25780601f10610987576101008083540402835291602001916109b2565b820191906000526020600020905b81548152906001019060200180831161099557829003601f168201915b5050505050905090565b60008060006109c9611453565b9094909350915050565b60008060008060003073ffffffffffffffffffffffffffffffffffffffff1663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa158015610a26573d6000803e3d6000fd5b505050506040513d601f19601f82011682018060405250810190610a4a9190611de6565b939a9299509097509550909350915050565b60005473ffffffffffffffffffffffffffffffffffffffff163314610add576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b610740816115d1565b60005473ffffffffffffffffffffffffffffffffffffffff163314610b67576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b73ffffffffffffffffffffffffffffffffffffffff8116301415610bb7576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b610bc0816116d6565b5050600b5460405173ffffffffffffffffffffffffffffffffffffffff8084169216907f118c5b2a5f8dce0df09fd37bd66c04646b72dd8fb696890f3f561c3e43cf00d690600090a3600b5473ffffffffffffffffffffffffffffffffffffffff828116911614610c31576000600c555b600b80547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b60005473ffffffffffffffffffffffffffffffffffffffff163314610cf9576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b600080610d04611453565b915091506000610d138461122b565b9050610d1d611831565b8069ffffffffffffffffffff167fccd88df54c66043e40d3112afb36727eccfc2fabcf4bbab273378aa92331c52b8585610d58576000610d5a565b845b6040805192835260208301919091520160405180910390a250505050565b60005473ffffffffffffffffffffffffffffffffffffffff163314801590610db85750600d5473ffffffffffffffffffffffffffffffffffffffff163314155b15610def576040517f7198d9e300000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b61074081611885565b60005473ffffffffffffffffffffffffffffffffffffffff163314610e79576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b610740816118fc565b60005473ffffffffffffffffffffffffffffffffffffffff163314610f03576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820181905260248201527f4f776e61626c653a2063616c6c6572206973206e6f7420746865206f776e65726044820152606401610605565b73ffffffffffffffffffffffffffffffffffffffff8116610fa6576040517f08c379a000000000000000000000000000000000000000000000000000000000815260206004820152602660248201527f4f776e61626c653a206e6577206f776e657220697320746865207a65726f206160448201527f64647265737300000000000000000000000000000000000000000000000000006064820152608401610605565b6000805460405173ffffffffffffffffffffffffffffffffffffffff808516939216917f8be0079c531659141344cd1fd0a4f28419497f9722a3daafe3b4186f6b6457e091a3600080547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b600a5473ffffffffffffffffffffffffffffffffffffffff163314801590611073575060005473ffffffffffffffffffffffffffffffffffffffff163314155b156110aa576040517f6bc4042200000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b600081136110e3576040517ebfc92100000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b6110ec8161198a565b6110f58161122b565b50610740611831565b6000806000831361111457506000928392509050565b60085473ffffffffffffffffffffffffffffffffffffffff1661113d5750600192600092509050565b600080611148611453565b915091508161115e575060009485945092505050565b846111698183611588565b6111738284611542565b94509450505050915091565b600080600061118d84611391565b90945092509050806111cb576040517f6571caf700000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b50915091565b6111dc603c42611d7a565b81111561121e576040517ffdfefcaa00000000000000000000000000000000000000000000000000000000815260048101829052426024820152604401610605565b6112278261198a565b5050565b6001805460009169ffffffffffffffffffff909116908261124b83611e3e565b82546101009290920a69ffffffffffffffffffff8181021990931691831602179091556002849055426003819055600481905560015460058054919093167fffffffffffffffffffffffffffffffffffffffffffff0000000000000000000090911681179092556040805186815260208101929092529192507f7d8cee5d1217e47a14a662098e84a7758580aaf78f430c07c543249234e867bf910160405180910390a2505060015469ffffffffffffffffffff1690565b600a5460405173ffffffffffffffffffffffffffffffffffffffff8084169216907fb12fd8455a0e933618727b31763a89916bf45076863b7cfb5713c69e665357c190600090a3600a80547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b60008060008373ffffffffffffffffffffffffffffffffffffffff1663feaf968c6040518163ffffffff1660e01b815260040160a060405180830381865afa92505050801561141b575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016820190925261141891810190611de6565b60015b61142d5750600091508190508061144c565b60008413801561143c57508115155b9750929550935061144c92505050565b9193909250565b600854600090819073ffffffffffffffffffffffffffffffffffffffff168061148157506000928392509050565b8073ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015611506575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016820190925261150391810190611e68565b60015b61151557506000928392509050565b600081136115295750600093849350915050565b600061153482611a5c565b801515969095509350505050565b60008082841161155b576115568484611e81565b611565565b6115658385611e81565b90508261157461271083611e98565b61157e9190611ed5565b9150505b92915050565b6000808284116115a15761159c8484611e81565b6115ab565b6115ab8385611e81565b9050826009546115bb9190611e98565b6115c761271083611e98565b1115949350505050565b600073ffffffffffffffffffffffffffffffffffffffff821615611639576115f882611ae7565b905061160382611bb8565b611639576040517f1f86e17000000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b6008805473ffffffffffffffffffffffffffffffffffffffff84167fffffffffffffffffffffff00000000000000000000000000000000000000000090911681177401000000000000000000000000000000000000000060ff851690810291909117909255604051918252907f4226e3f21014f6f9205a77c3fea0267ddfa4b781ad7ee7dd1834ab2c815176e89060200160405180910390a25050565b60008073ffffffffffffffffffffffffffffffffffffffff8316611726576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b8273ffffffffffffffffffffffffffffffffffffffff1663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa9250505080156117ab575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe01682019092526117a891810190611f10565b60015b6117e1576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b60ff811660081461181e576040517f8154374b00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b506118288361117f565b91509150915091565b600c544211156118405742600c555b600b5460009081906118679073ffffffffffffffffffffffffffffffffffffffff16611391565b925050915081801561187a5750600c5481115b1561122757600e5550565b6127108111156118c1576040517fc6cc5d7f00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b60098190556040518181527f773f46ef9d55c5193f738cfa74f463e66f77e294b487ec132aaf30c69dad02549060200160405180910390a150565b600d5460405173ffffffffffffffffffffffffffffffffffffffff8084169216907f7ae531461567132db81ba1645e4ce3aa89151ef2fdff881f611ba892cd9b3e6290600090a3600d80547fffffffffffffffffffffffff00000000000000000000000000000000000000001673ffffffffffffffffffffffffffffffffffffffff92909216919091179055565b60085473ffffffffffffffffffffffffffffffffffffffff166119aa5750565b6000806119b5611453565b91509150816119f0576040517f8e072d6c00000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b826119fb8183611588565b611a56578382611a0b8385611542565b6009546040517fd61a70c30000000000000000000000000000000000000000000000000000000081526004810194909452602484019290925260448301526064820152608401610605565b50505050565b600880546000917401000000000000000000000000000000000000000090910460ff1690811415611a8e575090919050565b600860ff82161015611ac457611aa5816008611f33565b611ab39060ff16600a612076565b611abd9084611e98565b9392505050565b611acf600882611f33565b611add9060ff16600a612076565b611abd9084611ed5565b60008173ffffffffffffffffffffffffffffffffffffffff1663313ce5676040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015611b6e575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0168201909252611b6b91810190611f10565b60015b611b7a57506008919050565b602460ff82161115611582576040517f1f86e17000000000000000000000000000000000000000000000000000000000815260040160405180910390fd5b60008173ffffffffffffffffffffffffffffffffffffffff166350d25bcd6040518163ffffffff1660e01b8152600401602060405180830381865afa925050508015611c3f575060408051601f3d9081017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe0168201909252611c3c91810190611e68565b60015b611c4b57506000919050565b60001292915050565b600060208284031215611c6657600080fd5b813573ffffffffffffffffffffffffffffffffffffffff81168114611abd57600080fd5b600060208083528351808285015260005b81811015611cb757858101830151858201604001528201611c9b565b81811115611cc9576000604083870101525b50601f017fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe016929092016040019392505050565b69ffffffffffffffffffff8116811461074057600080fd5b600060208284031215611d2757600080fd5b8135611abd81611cfd565b600060208284031215611d4457600080fd5b5035919050565b7f4e487b7100000000000000000000000000000000000000000000000000000000600052601160045260246000fd5b60008219821115611d8d57611d8d611d4b565b500190565b600181811c90821680611da657607f821691505b60208210811415611de0577f4e487b7100000000000000000000000000000000000000000000000000000000600052602260045260246000fd5b50919050565b600080600080600060a08688031215611dfe57600080fd5b8551611e0981611cfd565b809550506020860151935060408601519250606086015191506080860151611e3081611cfd565b809150509295509295909350565b600069ffffffffffffffffffff80831681811415611e5e57611e5e611d4b565b6001019392505050565b600060208284031215611e7a57600080fd5b5051919050565b600082821015611e9357611e93611d4b565b500390565b6000817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0483118215151615611ed057611ed0611d4b565b500290565b600082611f0b577f4e487b7100000000000000000000000000000000000000000000000000000000600052601260045260246000fd5b500490565b600060208284031215611f2257600080fd5b815160ff81168114611abd57600080fd5b600060ff821660ff841680821015611f4d57611f4d611d4b565b90039392505050565b600181815b80851115611faf57817fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff04821115611f9557611f95611d4b565b80851615611fa257918102915b93841c9390800290611f5b565b509250929050565b600082611fc657506001611582565b81611fd357506000611582565b8160018114611fe95760028114611ff35761200f565b6001915050611582565b60ff84111561200457612004611d4b565b50506001821b611582565b5060208310610133831016604e8410600b8410161715612032575081810a611582565b61203c8383611f56565b807fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0482111561206e5761206e611d4b565b029392505050565b6000611abd8383611fb756fea2646970667358221220c1986e3e169f3017cacb0bc6a31b67c0a9da0a484e32d68ee15556abb41d67e864736f6c634300080a0033",
+  "devdoc": {
+    "kind": "dev",
+    "methods": {
+      "owner()": {
+        "details": "Returns the address of the current owner."
+      },
+      "renounceOwnership()": {
+        "details": "Leaves the contract without owner. It will not be possible to call `onlyOwner` functions anymore. Can only be called by the current owner. NOTE: Renouncing ownership will leave the contract without an owner, thereby removing any functionality that is only available to the owner."
+      },
+      "transferOwnership(address)": {
+        "details": "Transfers ownership of the contract to a new account (`newOwner`). Can only be called by the current owner."
+      }
+    },
+    "version": 1
+  },
+  "userdoc": {
+    "events": {
+      "PriceSetUnchecked(uint80,int256,int256)": {
+        "notice": "Emitted when the owner pushes a price without the deviation check. `checkPrice` is 0 when the check oracle was unavailable."
+      }
+    },
+    "kind": "user",
+    "methods": {
+      "MAX_SOURCE_LEAD()": {
+        "notice": "How far ahead of the block a source round may be dated. DIA stamps its rounds a few seconds into the future; a round dated further out is refused, since as the cursor it would make every honest round until then look stale."
+      },
+      "checkOracle()": {
+        "notice": "The check feed, or `address(0)` while pushes are unchecked."
+      },
+      "checkPrice()": {
+        "notice": "The check feed's current price, normalised to this oracle's decimals. `ok` is false when the feed is unusable or unset."
+      },
+      "checked()": {
+        "notice": "Whether pushes are checked at all: false while `checkOracle` is unset."
+      },
+      "previewPoke()": {
+        "notice": "Whether `poke()` would store the source's latest round right now. `deviationBps` is reported whenever both feeds answer, also for a round `poke` would refuse as stale."
+      },
+      "previewSetPrice(int256)": {
+        "notice": "Whether `setPrice(price)` would be accepted right now, and by how much `price` deviates from the check feed. `deviationBps` is 0 when the check price is unavailable, and when no check feed is set (every positive price is accepted then)."
+      },
+      "setPrice(int256)": {
+        "notice": "Pushes `price`, provided it sits within `maxDiffBps` of the check feed, or unconditionally while no check feed is set. Callable by the pusher or the owner."
+      },
+      "setPriceUnchecked(int256)": {
+        "notice": "Pushes `price` without consulting the check feed. Owner only; the escape hatch for a dead or wrong check feed."
+      },
+      "setSource(address)": {
+        "notice": "Swaps the source. The next `poke` copies the new source's latest round, checked as usual.Swaps the source. A new source's latest round is eligible on the next `poke`, checked as usual; reapplying the current source keeps the cursor."
+      },
+      "sourceUpdatedAt()": {
+        "notice": "Source timestamp of the seed or the last round copied by `poke`."
+      },
+      "thresholdAdmin()": {
+        "notice": "May set `maxDiffBps` besides the owner; nothing else."
+      },
+      "voidedSourceAt()": {
+        "notice": "A future-dated source round that was visible when a price was set by hand; that exact round can never be copied. 0 when none."
+      }
+    },
+    "notice": "A CheckedOracle fed from a source feed (DIA) instead of a pusher. The constructor applies the timestamp and band checks to the source seed. Anyone may `poke()`: it copies the source's latest round when that round is newer than the last one copied and within `maxDiffBps` of the check feed, and reverts otherwise, leaving the stored price as it was. The check feed can only veto a round, so every stored price is a source price (or an owner push via the inherited `setPrice` / `setPriceUnchecked`, which also move the source cutoff to that moment). `thresholdAdmin` can retune `maxDiffBps` without a full governance cycle and nothing else.",
+    "version": 1
+  },
+  "storageLayout": {
+    "storage": [
+      {
+        "astId": 1722,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "_owner",
+        "offset": 0,
+        "slot": "0",
+        "type": "t_address"
+      },
+      {
+        "astId": 1386,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "currentRound",
+        "offset": 0,
+        "slot": "1",
+        "type": "t_struct(RoundData)1383_storage"
+      },
+      {
+        "astId": 1388,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "_description",
+        "offset": 0,
+        "slot": "6",
+        "type": "t_string_storage"
+      },
+      {
+        "astId": 1390,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "_version",
+        "offset": 0,
+        "slot": "7",
+        "type": "t_uint256"
+      },
+      {
+        "astId": 22,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "checkOracle",
+        "offset": 0,
+        "slot": "8",
+        "type": "t_address"
+      },
+      {
+        "astId": 25,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "checkDecimals",
+        "offset": 20,
+        "slot": "8",
+        "type": "t_uint8"
+      },
+      {
+        "astId": 28,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "maxDiffBps",
+        "offset": 0,
+        "slot": "9",
+        "type": "t_uint256"
+      },
+      {
+        "astId": 31,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "pusher",
+        "offset": 0,
+        "slot": "10",
+        "type": "t_address"
+      },
+      {
+        "astId": 685,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "source",
+        "offset": 0,
+        "slot": "11",
+        "type": "t_address"
+      },
+      {
+        "astId": 688,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "sourceUpdatedAt",
+        "offset": 0,
+        "slot": "12",
+        "type": "t_uint256"
+      },
+      {
+        "astId": 691,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "thresholdAdmin",
+        "offset": 0,
+        "slot": "13",
+        "type": "t_address"
+      },
+      {
+        "astId": 694,
+        "contract": "contracts/GatedOracle.sol:GatedOracle",
+        "label": "voidedSourceAt",
+        "offset": 0,
+        "slot": "14",
+        "type": "t_uint256"
+      }
+    ],
+    "types": {
+      "t_address": {
+        "encoding": "inplace",
+        "label": "address",
+        "numberOfBytes": "20"
+      },
+      "t_int256": {
+        "encoding": "inplace",
+        "label": "int256",
+        "numberOfBytes": "32"
+      },
+      "t_string_storage": {
+        "encoding": "bytes",
+        "label": "string",
+        "numberOfBytes": "32"
+      },
+      "t_struct(RoundData)1383_storage": {
+        "encoding": "inplace",
+        "label": "struct ManagedOracle.RoundData",
+        "members": [
+          {
+            "astId": 1374,
+            "contract": "contracts/GatedOracle.sol:GatedOracle",
+            "label": "roundId",
+            "offset": 0,
+            "slot": "0",
+            "type": "t_uint80"
+          },
+          {
+            "astId": 1376,
+            "contract": "contracts/GatedOracle.sol:GatedOracle",
+            "label": "answer",
+            "offset": 0,
+            "slot": "1",
+            "type": "t_int256"
+          },
+          {
+            "astId": 1378,
+            "contract": "contracts/GatedOracle.sol:GatedOracle",
+            "label": "startedAt",
+            "offset": 0,
+            "slot": "2",
+            "type": "t_uint256"
+          },
+          {
+            "astId": 1380,
+            "contract": "contracts/GatedOracle.sol:GatedOracle",
+            "label": "updatedAt",
+            "offset": 0,
+            "slot": "3",
+            "type": "t_uint256"
+          },
+          {
+            "astId": 1382,
+            "contract": "contracts/GatedOracle.sol:GatedOracle",
+            "label": "answeredInRound",
+            "offset": 0,
+            "slot": "4",
+            "type": "t_uint80"
+          }
+        ],
+        "numberOfBytes": "160"
+      },
+      "t_uint256": {
+        "encoding": "inplace",
+        "label": "uint256",
+        "numberOfBytes": "32"
+      },
+      "t_uint8": {
+        "encoding": "inplace",
+        "label": "uint8",
+        "numberOfBytes": "1"
+      },
+      "t_uint80": {
+        "encoding": "inplace",
+        "label": "uint80",
+        "numberOfBytes": "10"
+      }
+    }
+  }
+}

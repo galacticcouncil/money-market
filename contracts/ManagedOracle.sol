@@ -105,7 +105,7 @@ contract ManagedOracle is AggregatorV3Interface, Ownable {
         return this.latestRoundData();
     }
 
-    function latestAnswer() external view returns (int256) {
+    function latestAnswer() public view returns (int256) {
         return currentRound.answer;
     }
 
