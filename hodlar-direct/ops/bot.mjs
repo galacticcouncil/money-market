@@ -28,8 +28,8 @@ const diagnostic = (e) =>
     .replace(/https?:\/\/\S+/g, '[rpc]')
     .slice(0, 180)
 
-function checkpoint({ cursor, hash, queue, executions, history, activity, holds }) {
-  return { cursor, hash, queue, executions, history, activity, holds }
+function checkpoint({ cursor, hash, queue, executions, history, activity, holds, blind }) {
+  return { cursor, hash, queue, executions, history, activity, holds, blind }
 }
 
 function empty() {
@@ -41,6 +41,7 @@ function empty() {
     queue: [],
     activity: [],
     holds: {},
+    blind: null,
   }
 }
 
@@ -258,10 +259,26 @@ export async function run(type, env = process.env, options = {}) {
         try {
           snapshot = await observe(client, risk, block, queue, mandate)
         } catch (e) {
-          // Lost valuation visibility. Never freeze exits just because a price source failed.
-          if (!manager) publish({ pause: await pause(client, risk, 5, send) })
+          const time = now()
+          const blind = {
+            ...state.blind,
+            since: state.blind?.since ?? time,
+            attempts: (state.blind?.attempts ?? 0) + 1,
+            error: diagnostic(e),
+          }
+          publish({ blind, error: blind.error, proposal: null, pause: blind.pause ?? null })
+          if (
+            !manager &&
+            !blind.pause &&
+            blind.attempts >= risk.blindAttempts &&
+            time - blind.since >= risk.blindSeconds
+          ) {
+            const tx = await pause(client, risk, 5, send)
+            publish({ pause: tx, blind: tx?.hash ? { ...blind, pause: tx } : blind })
+          }
           throw e
         }
+        state.blind = null
         if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash) {
           rewind()
           throw Error('Block changed during observation')
@@ -279,6 +296,7 @@ export async function run(type, env = process.env, options = {}) {
           flags,
           executions,
           holds: {},
+          blind: null,
           error: null,
           activity: [...activity.map((b) => ({ ...b, block: n })), ...state.activity].slice(0, 30),
         }

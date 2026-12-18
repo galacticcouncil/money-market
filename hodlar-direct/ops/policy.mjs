@@ -118,6 +118,8 @@ export const riskSchema = z
     maxDebt: uint,
     minHealth: uint,
     maxPegBps: bps,
+    blindAttempts: positive.default(3),
+    blindSeconds: positive.default(30),
     maxBlockLossBps: bps,
     maxWindowLossBps: bps,
     maxOpsPerWindow: positive,

@@ -115,6 +115,8 @@ async function refresh() {
   const s = m?.snapshot || p?.snapshot
   if (m?.error) warn('Manager · ' + m.error)
   if (p?.error) warn('Pauser · ' + p.error)
+  if (p?.blind) warn('Valuation unavailable since ' + new Date(p.blind.since * 1000).toUTCString() +
+    ' · attempts ' + p.blind.attempts)
   if (!s) return warn('Waiting for bot snapshots. Check the observer processes and state directory.')
   const previous = board?.policy
   board = m

@@ -8,7 +8,7 @@ import { prepare } from '../board.mjs'
 import { run } from '../bot.mjs'
 import { examples } from '../examples.mjs'
 import { pauseDecision } from '../observe.mjs'
-import { abi, commitment, delegation, json, recipes } from '../policy.mjs'
+import { abi, commitment, delegation, json, recipes, riskSchema } from '../policy.mjs'
 
 const address = (n) => '0x' + String(n).repeat(40)
 const [vault, manager, operator] = [1, 2, 3].map(address)
@@ -21,6 +21,8 @@ function fixture(t, type = 'pauser') {
   t.mock.method(console, 'log', () => {})
   t.mock.method(console, 'error', () => {})
   const { risk, mandate } = examples({ vault, manager, operator, block: 1 })
+  delete risk.blindAttempts
+  delete risk.blindSeconds
   risk.maxDebt = '0'
   risk.prices = []
   mandate.rules[0].automatic = true
@@ -35,6 +37,7 @@ function fixture(t, type = 'pauser') {
     fork: Infinity,
     paused: 0,
     debt: 0n,
+    fail: false,
     ranges: [],
     heads: [],
     logs: new Map(),
@@ -56,6 +59,7 @@ function fixture(t, type = 'pauser') {
     },
     call: async (tx) => chain.calls.push(tx),
     readContract: async ({ functionName, args }) => {
+      if (functionName === 'venues' && chain.fail) throw Error('unavailable https://rpc.example/private')
       if (functionName === 'hasRole') return args[1] === manager
       if (functionName === 'mandate') return commitment(mandate)
       if (functionName === 'operatorScope')
@@ -91,6 +95,7 @@ function fixture(t, type = 'pauser') {
     const tx = decodeFunctionData({ abi, data })
     chain.sent.push(tx)
     if (tx.functionName === 'pause') {
+      if (chain.fail) assert.ok(stored().blind.attempts)
       chain.paused |= tx.args[0]
     }
     return '0x1234'
@@ -132,7 +137,7 @@ test('a tip reorg restores finalized state and reads only the replacement blocks
   const result = await poll()
   assert.deepEqual(chain.ranges, [[6, 6]])
   assert.deepEqual(result.checkpoint, point)
-  for (const key of ['queue', 'executions', 'activity', 'holds'])
+  for (const key of ['queue', 'executions', 'activity', 'holds', 'blind'])
     assert.deepEqual(result[key], point[key])
   assert.deepEqual(result.history.slice(0, -1), point.history)
   assert.equal(result.snapshot.hash, 'new-6')
@@ -176,6 +181,7 @@ test('fresh and legacy state bootstrap once and promote finalized history withou
   delete old.checkpoint
   delete old.tail
   delete old.holds
+  delete old.blind
   save(old)
   chain.ranges = []
   assert.equal((await poll()).checkpoint.cursor, 2003)
@@ -279,4 +285,69 @@ test('an authorized rule under a flag is simulated and exported for the manager 
   await poll()
   assert.equal(chain.sent.length, 1)
   assert.equal(chain.sent[0].functionName, 'executePlan')
+})
+
+test('a single failure or three attempts in under thirty seconds never pause', async (t) => {
+  const { chain, poll, stored, risk } = fixture(t)
+  assert.equal(riskSchema.parse(risk).blindAttempts, 3)
+  assert.equal(riskSchema.parse(risk).blindSeconds, 30)
+  await poll()
+  chain.height++
+  chain.fail = true
+  for (const time of [1000, 1010, 1029]) {
+    chain.time = time
+    await assert.rejects(poll(), /unavailable/)
+    assert.equal(stored().cursor, 6)
+    assert.deepEqual(chain.sent, [])
+  }
+  assert.deepEqual(stored().blind, { since: 1000, attempts: 3, error: 'unavailable [rpc]' })
+  chain.fail = false
+  assert.equal((await poll()).blind, null)
+})
+
+test('a persisted streak pauses once after both thresholds and respects an unpause until recovery', async (t) => {
+  const { chain, poll, stored } = fixture(t)
+  await poll()
+  chain.height++
+  chain.fail = true
+  for (const time of [1000, 1030]) {
+    chain.time = time
+    await assert.rejects(poll(), /unavailable/)
+    assert.equal(chain.sent.length, 0)
+  }
+  await assert.rejects(poll(), /unavailable/)
+  assert.equal(chain.sent.length, 1)
+  assert.equal(chain.sent[0].functionName, 'pause')
+  assert.deepEqual(chain.sent[0].args, [5])
+  assert.equal(stored().blind.pause.hash, '0x1234')
+  chain.paused = 0
+  chain.time++
+  await assert.rejects(poll(), /unavailable/)
+  assert.equal(chain.sent.length, 1)
+  chain.fail = false
+  assert.equal((await poll()).blind, null)
+  chain.fail = true
+  chain.height++
+  await assert.rejects(poll(), /unavailable/)
+  assert.equal(stored().blind.attempts, 1)
+  assert.equal(chain.sent.length, 1)
+})
+
+test('configured failure thresholds only pause the missing bits', async (t) => {
+  const { chain, poll, risk } = fixture(t)
+  risk.blindAttempts = 2
+  risk.blindSeconds = 5
+  chain.paused = 1
+  chain.fail = true
+  await assert.rejects(poll(), /unavailable/)
+  chain.time += 5
+  chain.height++
+  chain.final++
+  chain.ranges = []
+  await assert.rejects(poll(), /unavailable/)
+  assert.deepEqual(chain.ranges, [[5, 5]])
+  assert.deepEqual(
+    chain.sent.map((tx) => tx.args[0]),
+    [4]
+  )
 })
