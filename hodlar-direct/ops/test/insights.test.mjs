@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { encodeAbiParameters, encodeEventTopics, parseAbi } from 'viem'
 import { adviser, allocation, insights } from '../lark/insights.mjs'
-import { annualise, combine } from '../lark/yields.mjs'
+import { annualise, combine, windowLogs } from '../lark/yields.mjs'
 import { stables } from '../hydration.mjs'
 import { choose } from '../policy.mjs'
 
@@ -35,6 +36,37 @@ test('trailing growth compounds to a year and refuses empty windows', () => {
   assert.ok(annualise(0.99, year) < 0)
   assert.equal(annualise(1.01, 0), null)
   assert.equal(annualise(0, year), null)
+})
+
+test('a scan window that opens a loop also reads that loop', async () => {
+  const vault = '0x' + '1'.repeat(40)
+  const loop = '0x' + 'a'.repeat(40)
+  const opened = {
+    address: vault,
+    blockNumber: 10n,
+    logIndex: 0,
+    topics: encodeEventTopics({
+      abi: parseAbi(['event LooperOpened(uint256 indexed id, uint256 tokenId, address account)']),
+      eventName: 'LooperOpened',
+      args: { id: 1n },
+    }),
+    data: encodeAbiParameters([{ type: 'uint256' }, { type: 'address' }], [7n, loop]),
+  }
+  const fill = { address: loop, blockNumber: 10n, logIndex: 1, topics: ['0x' + '0'.repeat(64)], data: '0x' }
+  const calls = []
+  const client = {
+    getLogs: async ({ address }) => {
+      calls.push(address)
+      return address.includes(vault) ? [opened] : [fill]
+    },
+  }
+  const loops = new Set()
+  assert.deepEqual(await windowLogs(client, vault, loops, 1, 1000), [opened, fill])
+  assert.deepEqual(calls, [[vault], [loop]])
+  assert.deepEqual([...loops], [loop])
+  calls.length = 0
+  await windowLogs(client, vault, loops, 1001, 2000)
+  assert.deepEqual(calls, [[vault, loop]])
 })
 
 test('advisory suggestions use exact idle inputs and contain no executable plan or authority', async () => {

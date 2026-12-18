@@ -54,6 +54,18 @@ export function combine(rows, nav, results) {
   return { current, effective: current + results / total, rows, results, nav: total }
 }
 
+export async function windowLogs(client, vault, loops, from, to) {
+  const range = { fromBlock: BigInt(from), toBlock: BigInt(to) }
+  const logs = await client.getLogs({ address: [vault, ...loops], ...range })
+  const opened = parseEventLogs({ abi: read, eventName: 'LooperOpened', logs, strict: false })
+    .filter((e) => same(e.address, vault) && !loops.has(e.args.account.toLowerCase()))
+    .map((e) => e.args.account.toLowerCase())
+  for (const account of opened) loops.add(account)
+  if (!opened.length) return logs
+  const more = await client.getLogs({ address: opened, ...range })
+  return [...logs, ...more].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex)
+}
+
 /// Trailing growth and market rates change slowly, so cache them. Trading results update every block.
 export function yields(client, { vault, start }, mainnetUrl = 'https://rpc.hydradx.cloud') {
   const mainnet = createPublicClient({ transport: http(mainnetUrl, { timeout: 15000, retryCount: 1 }) })
@@ -103,11 +115,10 @@ export function yields(client, { vault, start }, mainnetUrl = 'https://rpc.hydra
     while (cursor < head) {
       const from = cursor + 1
       const to = Math.min(head, from + 999)
-      const logs = await client.getLogs({ address: [vault, ...loops], fromBlock: BigInt(from), toBlock: BigInt(to) })
+      const logs = await windowLogs(client, vault, loops, from, to)
       const found = []
       const submitted = new Map()
       for (const e of parseEventLogs({ abi: [...abi, ...read], logs, strict: false })) {
-        if (same(e.address, vault) && e.eventName === 'LooperOpened') loops.add(e.args.account.toLowerCase())
         if (same(e.address, vault) && e.eventName === 'OpExecuted' && TRADES.includes(Number(e.args.action)))
           found.push([e.blockNumber, e.args.assetIn, e.args.amountIn, e.args.assetOut, e.args.amountOut])
         if (e.eventName === 'RungSubmitted') submitted.set(e.address.toLowerCase() + e.args.nonce, e.args)
