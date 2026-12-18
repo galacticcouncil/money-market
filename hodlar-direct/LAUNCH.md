@@ -50,7 +50,7 @@ The balance and quote can change. Refresh both at a named block before the refer
    npm run --silent launch -- activate > activation.local.json
    ```
 
-5. The second Root batch authorizes the vault as rewards claimer for the existing account through the emission manager, unpauses the three functions and grants MANAGER last. Review the call, rehearse and verify enactment again. Run the read-only check below and reconcile all on-chain role events with the intended authority list.
+5. The second Root batch authorizes the vault as rewards claimer for the existing account through the emission manager, unpauses the three functions and grants MANAGER last. Review the call, rehearse and verify enactment again. Check that the pauser reports no flags shortly before enactment. It treats this unpause like any other and holds flags active in that block until they clear. Run the read-only check below and reconcile all on-chain role events with the intended authority list.
 
    ```sh
    npm run --silent launch -- live

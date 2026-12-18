@@ -14,6 +14,11 @@ const address = (n) => '0x' + String(n).repeat(40)
 const [vault, manager, operator] = [1, 2, 3].map(address)
 const W = 10n ** 18n
 const unpause = (which) => ({ eventName: 'Unpaused', args: { which } })
+const unpausedLog = (which) => ({
+  address: vault,
+  topics: encodeEventTopics({ abi, eventName: 'Unpaused', args: { by: manager } }),
+  data: encodeAbiParameters([{ type: 'uint8' }], [which]),
+})
 
 function fixture(t, type = 'pauser') {
   const dir = mkdtempSync(join(tmpdir(), 'hodlar-recovery-'))
@@ -37,6 +42,7 @@ function fixture(t, type = 'pauser') {
     fork: Infinity,
     paused: 0,
     debt: 0n,
+    claimable: 10n * W,
     fail: false,
     ranges: [],
     heads: [],
@@ -50,6 +56,7 @@ function fixture(t, type = 'pauser') {
     getBlock: async ({ blockTag, blockNumber }) => {
       if (blockTag) chain.heads.push(blockTag)
       const n = blockTag === 'finalized' ? chain.final : Number(blockNumber ?? chain.height)
+      if (!blockTag && n === chain.changeAt) chain.fork = Math.min(chain.fork, n)
       const parentHash = n === chain.disconnected ? 'orphan' : hash(n - 1)
       return { number: BigInt(n), hash: hash(n), parentHash, timestamp: BigInt(chain.time) }
     },
@@ -83,7 +90,7 @@ function fixture(t, type = 'pauser') {
         getFacilitatorBucket: [100n * W, chain.debt],
         getStrategy: { kind: 0, account: vault },
         balanceOf: 0n,
-        maxWithdraw: 10n * W,
+        maxWithdraw: chain.claimable,
         convertToAssets: 0n,
         getRedemptionRequest: [vault, W, 0n, 0n, true],
       }
@@ -114,7 +121,7 @@ function fixture(t, type = 'pauser') {
   return { chain, poll, stored, save, risk, mandate }
 }
 
-test('a tip reorg restores finalized state and reads only the replacement blocks', async (t) => {
+test('a tip reorg restores finalized state, keeps holds and reads only the replacement blocks', async (t) => {
   const { chain, poll, stored, save } = fixture(t)
   await poll()
   const state = stored()
@@ -124,7 +131,7 @@ test('a tip reorg restores finalized state and reads only the replacement blocks
   point.queue = ['12']
   point.executions = { swap: 800 }
   point.activity = [{ block: 5 }]
-  point.holds = { 'Facilitator debt above policy': 2 }
+  state.holds = { 'Facilitator debt above policy': 2 }
   state.proposal = { id: 'orphan' }
   state.executions = { orphan: 1000 }
   state.queue = ['99']
@@ -137,15 +144,15 @@ test('a tip reorg restores finalized state and reads only the replacement blocks
   const result = await poll()
   assert.deepEqual(chain.ranges, [[6, 6]])
   assert.deepEqual(result.checkpoint, point)
-  for (const key of ['queue', 'executions', 'activity', 'holds', 'blind'])
-    assert.deepEqual(result[key], point[key])
+  for (const key of ['queue', 'executions', 'activity']) assert.deepEqual(result[key], point[key])
+  assert.deepEqual(result.holds, state.holds)
   assert.deepEqual(result.history.slice(0, -1), point.history)
   assert.equal(result.snapshot.hash, 'new-6')
   assert.equal(result.proposal, null)
   assert.deepEqual(chain.sent, [])
 })
 
-test('a reorg during a scan drops the orphaned decision and resumes above the checkpoint', async (t) => {
+test('a reorg during a scan drops the orphaned decision and resumes from the newest canonical block', async (t) => {
   const { chain, poll, stored } = fixture(t, 'manager')
   chain.debt = W
   assert.ok((await poll()).proposal)
@@ -155,7 +162,12 @@ test('a reorg during a scan drops the orphaned decision and resumes above the ch
   const state = stored()
   assert.equal(state.snapshot, null)
   assert.equal(state.proposal, null)
-  for (const [key, value] of Object.entries(state.checkpoint)) assert.deepEqual(state[key], value)
+  assert.equal(state.checkpoint.cursor, 5)
+  assert.deepEqual(
+    state.tail.map((p) => p.cursor),
+    [6, 7]
+  )
+  for (const [key, value] of Object.entries(state.tail.at(-1))) assert.deepEqual(state[key], value)
   chain.disconnected = null
   chain.fork = 6
   chain.ranges = []
@@ -239,17 +251,10 @@ test('the watcher honors an on-chain unpause across restarts and re-arms when th
   await poll()
   assert.equal(chain.paused, 2)
   chain.paused = 0
-  chain.logs.set(++chain.height, [
-    {
-      address: vault,
-      topics: encodeEventTopics({ abi, eventName: 'Unpaused', args: { by: manager } }),
-      data: encodeAbiParameters([{ type: 'uint8' }], [2]),
-    },
-  ])
+  chain.logs.set(++chain.height, [unpausedLog(2)])
   chain.final = chain.height
   const state = await poll()
   assert.deepEqual(state.holds, { 'Facilitator debt above policy': 2 })
-  assert.deepEqual(state.checkpoint.holds, state.holds)
   chain.height++
   await poll()
   assert.equal(chain.sent.length, 1)
@@ -350,4 +355,139 @@ test('configured failure thresholds only pause the missing bits', async (t) => {
     chain.sent.map((tx) => tx.args[0]),
     [4]
   )
+})
+
+async function heldAfterUnpause(t) {
+  const context = fixture(t)
+  const { chain, poll } = context
+  chain.height = chain.final
+  chain.debt = W
+  await poll()
+  chain.height++
+  await poll()
+  chain.paused = 0
+  chain.logs.set(++chain.height, [unpausedLog(2)])
+  await poll()
+  chain.height++
+  await poll()
+  return context
+}
+
+test('a guardian unpause survives a tip reorg above it', async (t) => {
+  const { chain, poll, stored } = await heldAfterUnpause(t)
+  const holds = stored().holds
+  assert.deepEqual(holds, { 'Facilitator debt above policy': 2 })
+  chain.fork = 8
+  chain.ranges = []
+  const state = await poll()
+  assert.deepEqual(chain.ranges, [[8, 8]])
+  assert.deepEqual(state.holds, holds)
+  assert.equal(chain.sent.length, 1)
+  assert.equal(chain.paused, 0)
+})
+
+test('a guardian unpause survives a reorg that moves it to a later block', async (t) => {
+  const { chain, poll, stored } = await heldAfterUnpause(t)
+  const holds = stored().holds
+  chain.fork = 7
+  chain.logs.set(8, chain.logs.get(7))
+  chain.logs.delete(7)
+  chain.ranges = []
+  const state = await poll()
+  assert.deepEqual(chain.ranges, [
+    [7, 7],
+    [8, 8],
+  ])
+  assert.deepEqual(state.holds, holds)
+  assert.equal(chain.sent.length, 1)
+  assert.equal(chain.paused, 0)
+})
+
+test('a block that changes during observation is retried without replaying saved blocks', async (t) => {
+  const { chain, poll, stored } = fixture(t)
+  await poll()
+  chain.height++
+  chain.changeAt = 7
+  await assert.rejects(poll(), /Block changed during observation/)
+  const state = stored()
+  assert.equal(state.cursor, 6)
+  assert.equal(state.snapshot.hash, 'old-6')
+  assert.deepEqual(
+    state.tail.map((p) => p.cursor),
+    [6]
+  )
+  chain.changeAt = null
+  chain.ranges = []
+  assert.equal((await poll()).snapshot.hash, 'new-7')
+  assert.deepEqual(chain.ranges, [[7, 7]])
+})
+
+test('a valuation outage leaves bits held after an unpause alone', async (t) => {
+  const { chain, poll, stored } = fixture(t)
+  chain.height = chain.final
+  await poll()
+  chain.claimable = 9n * W
+  chain.height++
+  await poll()
+  assert.deepEqual(
+    chain.sent.map((tx) => tx.args[0]),
+    [4]
+  )
+  chain.paused = 0
+  chain.logs.set(++chain.height, [unpausedLog(4)])
+  await poll()
+  assert.deepEqual(stored().holds, { 'Window loss above limit': 4 })
+  chain.fail = true
+  chain.height++
+  for (const time of [1000, 1030, 1030]) {
+    chain.time = time
+    await assert.rejects(poll(), /unavailable/)
+  }
+  assert.deepEqual(
+    chain.sent.map((tx) => tx.args[0]),
+    [4, 1]
+  )
+  assert.equal(chain.paused, 1)
+  chain.paused = 0
+  chain.time++
+  await assert.rejects(poll(), /unavailable/)
+  assert.equal(chain.sent.length, 2)
+})
+
+test('a streak that needed no pause still respects a later unpause', async (t) => {
+  const { chain, poll, stored } = fixture(t)
+  await poll()
+  chain.paused = 7
+  chain.fail = true
+  chain.height++
+  for (const time of [1000, 1030, 1030]) {
+    chain.time = time
+    await assert.rejects(poll(), /unavailable/)
+  }
+  assert.equal(stored().blind.handled, true)
+  chain.paused = 0
+  chain.time++
+  await assert.rejects(poll(), /unavailable/)
+  assert.deepEqual(chain.sent, [])
+})
+
+test('a checkpoint that left the canonical chain triggers a rebuild instead of a loop', async (t) => {
+  const { chain, poll, stored, save } = fixture(t)
+  await poll()
+  const state = stored()
+  state.checkpoint.hash = 'stale-5'
+  state.tail = []
+  state.hash = 'stale-6'
+  save(state)
+  chain.height++
+  chain.final++
+  chain.ranges = []
+  const result = await poll()
+  assert.equal(result.cursor, chain.height)
+  assert.equal(result.checkpoint.cursor, chain.final)
+  assert.deepEqual(chain.ranges, [
+    [1, 5],
+    [6, 6],
+    [7, 7],
+  ])
 })

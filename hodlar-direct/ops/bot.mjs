@@ -28,8 +28,8 @@ const diagnostic = (e) =>
     .replace(/https?:\/\/\S+/g, '[rpc]')
     .slice(0, 180)
 
-function checkpoint({ cursor, hash, queue, executions, history, activity, holds, blind }) {
-  return { cursor, hash, queue, executions, history, activity, holds, blind }
+function checkpoint({ cursor, hash, queue, executions, history, activity }) {
+  return { cursor, hash, queue, executions, history, activity }
 }
 
 function empty() {
@@ -184,12 +184,21 @@ export async function run(type, env = process.env, options = {}) {
     state = { ...state, ...patch, updated: now(), broadcast: !!send }
     save(file, state)
   }
-  const rewind = () => {
+  const canonical = async (point) =>
+    !!point && (await client.getBlock({ blockNumber: BigInt(point.cursor) })).hash === point.hash
+  const rewind = async () => {
     deferred = null
+    const tail = [...(state.tail ?? [])]
+    while (tail.length && !(await canonical(tail.at(-1)))) tail.pop()
+    const point = tail.at(-1) ?? ((await canonical(state.checkpoint)) ? state.checkpoint : null)
     publish({
-      ...(state.checkpoint ?? empty()),
+      ...empty(),
+      ...point,
+      holds: state.holds ?? {},
+      blind: state.blind ?? null,
+      checkpoint: point ? state.checkpoint : null,
       bootstrap: null,
-      tail: [],
+      tail,
       proposal: null,
       snapshot: null,
       flags: [],
@@ -208,12 +217,12 @@ export async function run(type, env = process.env, options = {}) {
       if (Math.abs(now() - seconds(head.timestamp)) > risk.maxAgeSeconds) throw Error('Stale RPC')
       if (height < Math.max(risk.startBlock, finalHeight, state.cursor ?? 0, state.bootstrap ?? 0))
         throw Error('RPC behind checkpoint')
-      if (state.cursor && !state.checkpoint && !state.tail?.length) rewind()
+      if (state.cursor && !state.checkpoint && !state.tail?.length) await rewind()
       if (state.cursor) {
         const last =
           state.cursor === height ? head : await client.getBlock({ blockNumber: BigInt(state.cursor) })
         if (last.hash !== state.hash) {
-          rewind()
+          await rewind()
         } else {
           const promoted = state.tail?.findLast((p) => p.cursor <= finalHeight)
           if (promoted)
@@ -246,7 +255,7 @@ export async function run(type, env = process.env, options = {}) {
               ? head
               : await client.getBlock({ blockNumber: BigInt(n) })
         if (state.cursor && state.hash !== block.parentHash) {
-          rewind()
+          await rewind()
           throw Error('Reorg during scan')
         }
         const logs = await events(client, risk.vault, n, n)
@@ -269,20 +278,19 @@ export async function run(type, env = process.env, options = {}) {
           publish({ blind, error: blind.error, proposal: null, pause: blind.pause ?? null })
           if (
             !manager &&
-            !blind.pause &&
+            !blind.handled &&
             blind.attempts >= risk.blindAttempts &&
             time - blind.since >= risk.blindSeconds
           ) {
-            const tx = await pause(client, risk, 5, send)
-            publish({ pause: tx, blind: tx?.hash ? { ...blind, pause: tx } : blind })
+            const held = Object.values(state.holds ?? {}).reduce((bits, mask) => bits | mask, 0)
+            const tx = await pause(client, risk, 5 & ~held, send)
+            publish({ pause: tx, blind: { ...blind, handled: true, ...(tx && { pause: tx }) } })
           }
           throw e
         }
         state.blind = null
-        if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash) {
-          rewind()
+        if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash)
           throw Error('Block changed during observation')
-        }
         const { flags, history } = assess(risk, snapshot, activity, state.history)
         const executions = { ...state.executions }
         for (const b of activity) executions[b.strategyId + '/' + b.opsHash] = snapshot.time
