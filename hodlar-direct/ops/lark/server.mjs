@@ -9,6 +9,7 @@ import { run } from '../bot.mjs'
 import { examples } from '../examples.mjs'
 import { batches } from './batch.mjs'
 import { insights } from './insights.mjs'
+import { yields } from './yields.mjs'
 import { directReview, primePermission } from './prime.mjs'
 
 const deployment = {
@@ -98,7 +99,7 @@ if (process.env.INFERENCE_MODEL) {
   })
 }
 const review = directReview(api, client, { ...params, sequence: 32 })
-const analysis = insights(client, risk, manager, review)
+const analysis = insights(client, risk, manager, review, yields(client, { vault: params.vault, start: params.block }))
 const snapshot = name => JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8'))
 // Never trigger a model call from a public HTTP request or block the risk observers.
 setInterval(async () => {

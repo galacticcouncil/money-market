@@ -17,5 +17,6 @@
 !ops/web/assets/hydration.svg
 !ops/lark/server.mjs
 !ops/lark/batch.mjs
+!ops/lark/yields.mjs
 !ops/lark/insights.mjs
 !ops/lark/prime.mjs

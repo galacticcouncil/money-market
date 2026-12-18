@@ -1,13 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { adviser, allocation, flowValue, insights, performance } from '../lark/insights.mjs'
+import { adviser, allocation, insights } from '../lark/insights.mjs'
+import { annualise, combine } from '../lark/yields.mjs'
 import { stables } from '../hydration.mjs'
 import { choose } from '../policy.mjs'
 
 const W = 10n ** 18n
 const year = 365 * 86400
-const open = { block: 1, nav: 1000n * W, time: 1000 }
-const close = { nav: 2110n * W, time: open.time + year, apr: 1200n }
 const snapshot = {
   time: 2000, queued: 100n * W, paused: 0, apr: '1200', sequence: 10n, isManager: false,
   positions: [{ id: 2, kind: 'Account' }],
@@ -17,37 +16,25 @@ const snapshot = {
   },
 }
 
-test('removes cash flows and weights contributed capital by time before annualizing', () => {
-  const deposit = { time: open.time + year / 2, amount: 1000n * W }
-  const r = performance(open, close, [deposit])
-  assert.equal(r.gain, 110n * W)
-  assert.ok(Math.abs(r.pool - 110 / 1500) < 1e-12)
-  assert.equal(r.holder, Math.expm1(0.12))
-  assert.equal(r.margin, r.pool - r.holder)
-  const flat = performance(open, { ...close, nav: 1900n * W }, [
-    deposit, { time: close.time, amount: -100n * W },
-  ])
-  assert.equal(flat.pool, 0)
-  assert.equal(flat.gain, 0n)
-  assert.ok(flat.margin < 0)
+test('current APY weights strategy rates by value and effective APY adds realised results', () => {
+  const rows = [
+    { name: 'BIL', value: 600, apy: 0.18 },
+    { name: 'Loop', value: 100, apy: 0.15 },
+    { name: 'Idle', value: 300, apy: 0 },
+  ]
+  const r = combine(rows, 1000n * W, -5)
+  assert.ok(Math.abs(r.current - 0.123) < 1e-12)
+  assert.ok(Math.abs(r.effective - 0.118) < 1e-12)
+  assert.ok(Math.abs(combine(rows, 1000n * W, 2).effective - 0.125) < 1e-12)
+  assert.equal(combine([{ name: 'Unknown', value: 10, apy: null }], 10n * W, 0).current, 0)
+  assert.equal(combine(rows, 0n, 0), null)
 })
 
-test('short history is unavailable, signed losses and sub-year gains are compounded', () => {
-  assert.equal(performance(open, { ...close, time: open.time + 3599 }, []), null)
-  assert.equal(performance({ ...open, nav: 0n }, close, []), null)
-  const half = { ...close, time: open.time + year / 2, nav: 1100n * W }
-  assert.ok(Math.abs(performance(open, half, []).pool - 0.21) < 1e-12)
-  assert.ok(Math.abs(performance(open, { ...half, nav: 900n * W }, []).pool + 0.19) < 1e-12)
-  assert.throws(() => performance(open, close, [{ time: close.time + 1, amount: W }]))
-})
-
-test('marks deposits at inclusion, removes both sources of claim payouts and ignores internal events', async () => {
-  const event = (eventName, args) => flowValue({ eventName, args }, (_, n) => n * 2n)
-  assert.equal(await event('Deposited', { amount: 12n, value: 30n }), 24n)
-  assert.equal(await event('Claimed', { paidFromIdle: 5n, minted: 10n }), -15n)
-  assert.equal(await event('ProfitWithdrawn', { amount: 3n }), -6n)
-  for (const name of ['WithdrawalRequested', 'Minted', 'BatchExecuted', 'DebtBurned', 'HollarDeposited'])
-    assert.equal(await event(name, {}), 0n)
+test('trailing growth compounds to a year and refuses empty windows', () => {
+  assert.ok(Math.abs(annualise(1.01, year / 2) - 0.0201) < 1e-12)
+  assert.ok(annualise(0.99, year) < 0)
+  assert.equal(annualise(1.01, 0), null)
+  assert.equal(annualise(0, year), null)
 })
 
 test('advisory suggestions use exact idle inputs and contain no executable plan or authority', async () => {
@@ -89,7 +76,7 @@ test('abstentions stay empty and model errors leave only a labeled local suggest
   assert.deepEqual(fallback.balances, allocation(snapshot).balances)
 })
 
-test('independent history outages do not authorize proposals or mask risk flags', async () => {
+test('yield estimate outages do not authorize proposals or mask risk flags', async () => {
   const analysis = insights({ request: async () => { throw Error('history unavailable') } }, {}, {})
   const m = { flags: [], snapshot: { ...snapshot, hash: 'test', time: Math.floor(Date.now() / 1000) } }
   await analysis.update(m, m)

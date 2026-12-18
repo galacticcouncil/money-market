@@ -163,22 +163,21 @@ async function refresh() {
   const direct = view?.direct
   text('boardKind', direct?.active ? 'Manager board' : 'Manager multisig')
   if (direct?.active) warn('Alice is a public Lark test account with solo manager access.', 'limits')
-  const returns = view?.stats
-  $('performance').hidden = !deployment && !returns
-  const rate = value => fmt(value * 100) + '%'
-  const gain = returns ? Number(returns.gain) / 1e18 : 0
-  text('poolApy', returns ? rate(returns.pool) : '—')
-  text('holderApy', rate(Math.expm1(Number(s.apr) / 10000)))
-  text('yieldMargin', returns ? (returns.margin > 0 ? '+' : '') + fmt(returns.margin * 100) + ' pp' : '—')
-  text('poolGain', returns ? (gain < 0 ? '−' : '') + '$' + fmt(Math.abs(gain)) : '—')
-  for (const [id, value] of [['yieldMargin', returns?.margin], ['poolGain', gain]])
-    $(id).className = value > 0 ? 'positive' : value < 0 ? 'negative' : ''
-  const duration = returns && Math.floor(returns.elapsed / 3600) + 'h ' + (Math.floor(returns.elapsed / 60) % 60) + 'm'
-  text('gainWindow', returns ? 'Measured over ' + duration : 'Awaiting history')
-  text('returnPeriod', returns
-    ? 'From ' + new Date(returns.since * 1000).toUTCString() + ' through block ' + fmt(s.block, 0)
-      + ' · ' + fmt(returns.period * 100, 5) + '% over the period. Starts after the first BIL maturity sync.'
-    : 'A verified NAV history of at least one hour is required.')
+  const y = view?.stats
+  $('performance').hidden = !deployment && !y
+  const rate = (value) => (value === null || value === undefined ? '—' : fmt(value * 100) + '%')
+  const holder = Math.expm1(Number(s.apr) / 10000)
+  const margin = y ? y.effective - holder : null
+  text('currentApy', y ? rate(y.current) : '—')
+  text('effectiveApy', y ? rate(y.effective) : '—')
+  text('holderApy', rate(holder))
+  text('yieldMargin', y ? (margin > 0 ? '+' : margin < 0 ? '−' : '') + fmt(Math.abs(margin) * 100) + ' pp' : '—')
+  $('yieldMargin').className = margin > 0 ? 'positive' : margin < 0 ? 'negative' : ''
+  text('tradeResult', y ? (y.results < 0 ? '−$' : '+$') + fmt(Math.abs(y.results)) + ' from ' + y.trades + ' trades, 365 days' : 'Awaiting rates')
+  $('yieldRows').replaceChildren()
+  for (const r of y?.rows || [])
+    if (Math.abs(r.value) >= 1)
+      line('yieldRows', r.name, rate(r.apy), '$' + fmt(r.value) + ' · ' + fmt((r.value / y.nav) * 100, 1) + '% of NAV · ' + r.basis)
   const focused = document.activeElement?.dataset?.pick
   $('allocation').replaceChildren()
   if (editable) compose.update({ snapshot: s, view, deployment })

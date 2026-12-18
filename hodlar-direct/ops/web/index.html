@@ -77,10 +77,14 @@
             <strong id="price">—</strong><small id="apr"></small>
           </div>
         </article>
-        <article class="metrics" id="performance" aria-label="Measured returns" hidden>
+        <article class="metrics" id="performance" aria-label="Pool yield" hidden>
           <div>
-            <p>Pool APY</p>
-            <strong id="poolApy">—</strong><small>Annualized NAV return</small>
+            <p>Current APY</p>
+            <strong id="currentApy">—</strong><small>Strategy rates by weight</small>
+          </div>
+          <div>
+            <p>Effective APY</p>
+            <strong id="effectiveApy">—</strong><small id="tradeResult">After entry and exit results</small>
           </div>
           <div>
             <p>HODLAR APY</p>
@@ -88,19 +92,18 @@
           </div>
           <div>
             <p>APY margin</p>
-            <strong id="yieldMargin">—</strong><small>Pool less HODLAR</small>
-          </div>
-          <div>
-            <p>Net pool gain</p>
-            <strong id="poolGain">—</strong><small id="gainWindow"></small>
+            <strong id="yieldMargin">—</strong><small>Effective less HODLAR</small>
           </div>
           <details>
-            <summary>How returns are calculated</summary>
-            <p id="returnPeriod"></p>
-            <p>The pool return measures changes in marked NAV after removing deposits and payouts at their
-              on-chain values. Modified Dietz weights each flow by time invested. The APY annualizes that
-              return and can swing sharply over short periods. Margin is the difference in percentage points
-              from the current compounded holder rate.</p>
+            <summary>How the APY is calculated</summary>
+            <div id="yieldRows"></div>
+            <p>Current APY weights each strategy's annual rate by its share of NAV. BIL uses the trailing
+              growth of its Lark exchange rate. PRIME earns its price growth on mainnet over the last seven
+              days, since the Lark oracle is frozen. The loop earns that on its collateral and pays the HOLLAR
+              borrow rate on its debt. hTokens earn the LP reserve rate plus the pool's stable share at the
+              stable's supply rate. Pool fees and incentives are excluded. Effective APY adds the net result of
+              every swap, liquidity change and loop fill in the last 365 days, marked against the oracle at
+              its block, as a share of NAV.</p>
           </details>
         </article>
         <article id="batch" aria-labelledby="batchTitle" hidden>
