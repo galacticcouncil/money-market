@@ -21,14 +21,43 @@ import {
 import { assess, batches, events, observe, permits, seconds } from './observe.mjs'
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
-const now = () => Math.floor(Date.now() / 1000)
+const clock = () => Math.floor(Date.now() / 1000)
+const diagnostic = (e) =>
+  String(e.shortMessage || e.message)
+    .split('\n')[0]
+    .replace(/https?:\/\/\S+/g, '[rpc]')
+    .slice(0, 180)
+
+function checkpoint({ cursor, hash, queue, executions, history, activity }) {
+  return { cursor, hash, queue, executions, history, activity }
+}
+
+function empty() {
+  return {
+    cursor: null,
+    hash: null,
+    executions: {},
+    history: [],
+    queue: [],
+    activity: [],
+  }
+}
+
 function save(file, value) {
   const temp = file + '.' + process.pid
   writeFileSync(temp, json(value), { mode: 0o600 })
   renameSync(temp, file)
 }
 
-export async function propose(mandate, snapshot, executions, prior, env, simulate) {
+export async function propose(
+  mandate,
+  snapshot,
+  executions,
+  prior,
+  env,
+  simulate,
+  { now = clock } = {}
+) {
   const rules = eligible(mandate, snapshot, executions)
   const reusable =
     prior &&
@@ -50,7 +79,7 @@ export async function propose(mandate, snapshot, executions, prior, env, simulat
   return { ...selection, ...proposed, policy: commitment(mandate) }
 }
 
-async function signer(client, url, type, risk, mandate, env) {
+async function signer(client, url, type, risk, mandate, env, now) {
   if (env.BROADCAST !== 'yes' || (type === 'manager' && env.DISABLE_AUTOMATION)) return null
   const account = privateKeyToAccount(env[type === 'pauser' ? 'PAUSER_KEY' : 'OPERATOR_KEY'])
   const has = (name) =>
@@ -115,20 +144,24 @@ async function pause(client, risk, mask, send) {
   return { mask: needed, data, hash: send ? await send(data) : null }
 }
 
-export async function run(type, env = process.env, { finalized = false } = {}) {
+export async function run(type, env = process.env, options = {}) {
+  const { finalized = false, once = process.argv.includes('--once'), now = clock } = options
   if (!['manager', 'pauser'].includes(type)) throw Error('Select manager or pauser')
-  if (finalized && env.BROADCAST === 'yes') throw Error('Finalized dashboard observers cannot broadcast')
+  if (finalized && (env.BROADCAST === 'yes' || options.send))
+    throw Error('Finalized dashboard observers cannot broadcast')
   const risk = riskSchema.parse(read(env.RISK_FILE))
   const manager = type === 'manager'
   const mandate = manager && mandateSchema.parse(read(env.MANDATE_FILE))
   if (manager && (!same(mandate.vault, risk.vault) || mandate.chainId !== risk.chainId))
     throw Error('Policy domain mismatch')
-  if (!env.RPC_URL) throw Error('Set RPC_URL')
-  const client = createPublicClient({
-    transport: http(env.RPC_URL, { batch: { batchSize: 30 }, timeout: 10000 }),
-    cacheTime: 0,
-  })
-  const getHead = () => client.getBlock({ blockTag: finalized ? 'finalized' : 'latest' })
+  if (!env.RPC_URL && !options.client) throw Error('Set RPC_URL')
+  const client =
+    options.client ??
+    createPublicClient({
+      transport: http(env.RPC_URL, { batch: { batchSize: 30 }, timeout: 10000 }),
+      cacheTime: 0,
+    })
+  const getHead = (blockTag) => client.getBlock({ blockTag })
   const dir = resolve(env.STATE_DIR || 'state')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const file = resolve(dir, type + '.json')
@@ -138,46 +171,58 @@ export async function run(type, env = process.env, { finalized = false } = {}) {
     state = read(file)
   } catch (e) {
     if (e.code !== 'ENOENT') throw e
-    state = { domain, executions: {}, history: [], queue: [], activity: [] }
+    state = { domain, ...empty() }
   }
   if (json(state.domain) !== json(domain)) throw Error('Wrong checkpoint domain')
   if ((await client.getChainId()) !== risk.chainId) throw Error('Wrong chain')
-  const send = await signer(client, env.RPC_URL, type, risk, mandate, env)
+  const send = options.send ?? (await signer(client, env.RPC_URL, type, risk, mandate, env, now))
   let deferred
-  const once = process.argv.includes('--once')
   const publish = (patch) => {
     state = { ...state, ...patch, updated: now(), broadcast: !!send }
     save(file, state)
   }
+  const rewind = () => {
+    deferred = null
+    publish({
+      ...(state.checkpoint ?? empty()),
+      bootstrap: null,
+      tail: [],
+      proposal: null,
+      snapshot: null,
+      flags: [],
+      incident: null,
+      executed: null,
+      pause: null,
+    })
+  }
   do {
     try {
       if ((await client.getChainId()) !== risk.chainId) throw Error('Wrong chain')
-      const head = await getHead()
+      const finalHead = await getHead('finalized')
+      const head = finalized ? finalHead : await getHead('latest')
       const height = Number(head.number)
+      const finalHeight = Number(finalHead.number)
       if (Math.abs(now() - seconds(head.timestamp)) > risk.maxAgeSeconds) throw Error('Stale RPC')
-      if (height < risk.startBlock || height < (state.cursor ?? 0)) throw Error('RPC behind checkpoint')
+      if (height < Math.max(risk.startBlock, finalHeight, state.cursor ?? 0, state.bootstrap ?? 0))
+        throw Error('RPC behind checkpoint')
+      if (state.cursor && !state.checkpoint && !state.tail?.length) rewind()
       if (state.cursor) {
-        const last = await client.getBlock({ blockNumber: BigInt(state.cursor) })
+        const last =
+          state.cursor === height ? head : await client.getBlock({ blockNumber: BigInt(state.cursor) })
         if (last.hash !== state.hash) {
-          // Rebuild receipts after a reorg. No decision from an orphaned checkpoint survives.
-          deferred = null
-          publish({
-            cursor: null,
-            proposal: null,
-            executions: {},
-            history: [],
-            queue: [],
-            activity: [],
-            snapshot: null,
-          })
+          rewind()
+        } else {
+          const promoted = state.tail?.findLast((p) => p.cursor <= finalHeight)
+          if (promoted)
+            publish({ checkpoint: promoted, tail: state.tail.filter((p) => p.cursor > finalHeight) })
         }
       }
-      if (!state.cursor) {
-        // Bootstrap the BIL queue and cooldowns. Historical logs are not actionable alerts.
-        let queue = new Set()
+      const first = state.cursor ? state.cursor + 1 : state.bootstrap ?? Math.max(risk.startBlock, finalHeight)
+      if (!state.cursor && !state.bootstrap) {
+        const queue = new Set()
         const executions = {}
-        for (let from = risk.startBlock; from < height; from += 1000) {
-          const logs = await events(client, risk.vault, from, Math.min(height - 1, from + 999))
+        for (let from = risk.startBlock; from < first; from += 1000) {
+          const logs = await events(client, risk.vault, from, Math.min(first - 1, from + 999))
           for (const { eventName, args, blockNumber } of logs) {
             if (eventName === 'BilQueued') queue.add(String(args.requestId))
             if (manager && eventName === 'BatchExecuted')
@@ -188,10 +233,19 @@ export async function run(type, env = process.env, { finalized = false } = {}) {
           executions[k] = seconds((await client.getBlock({ blockNumber: executions[k] })).timestamp)
         state.queue = [...queue]
         state.executions = executions
+        state.bootstrap = first
       }
-      for (let n = state.cursor ? state.cursor + 1 : height; n <= height; n++) {
-        const block = n === height ? head : await client.getBlock({ blockNumber: BigInt(n) })
-        if (state.cursor && state.hash !== block.parentHash) throw Error('Reorg during scan')
+      for (let n = first; n <= height; n++) {
+        const block =
+          n === finalHeight
+            ? finalHead
+            : n === height
+              ? head
+              : await client.getBlock({ blockNumber: BigInt(n) })
+        if (state.cursor && state.hash !== block.parentHash) {
+          rewind()
+          throw Error('Reorg during scan')
+        }
         const logs = await events(client, risk.vault, n, n)
         const activity = batches(logs)
         const queue = [
@@ -206,14 +260,17 @@ export async function run(type, env = process.env, { finalized = false } = {}) {
           if (!manager) publish({ pause: await pause(client, risk, 5, send) })
           throw e
         }
-        if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash)
+        if ((await client.getBlock({ blockNumber: block.number })).hash !== block.hash) {
+          rewind()
           throw Error('Block changed during observation')
+        }
         const { mask, flags, history } = assess(risk, snapshot, activity, state.history)
         const executions = { ...state.executions }
         for (const b of activity) executions[b.strategyId + '/' + b.opsHash] = snapshot.time
         const update = {
           snapshot,
           cursor: n,
+          bootstrap: null,
           hash: block.hash,
           history,
           queue: snapshot.pending,
@@ -245,12 +302,13 @@ export async function run(type, env = process.env, { finalized = false } = {}) {
               executions,
               deferred ?? state.proposal,
               env,
-              ({ from, to, data }) => client.call({ account: from, to, data })
+              ({ from, to, data }) => client.call({ account: from, to, data }),
+              { now }
             )
             deferred = null
             // Inference can outlast a block. Keep only a candidate, hidden from the board.
             // The next head rechecks conditions, cooldown, sequence, grant and simulation.
-            if (proposal && (await getHead()).hash !== block.hash) {
+            if (proposal && !finalized && (await getHead('latest')).hash !== block.hash) {
               deferred = proposal
             } else if (proposal?.authorized && send) {
               if (
@@ -270,17 +328,19 @@ export async function run(type, env = process.env, { finalized = false } = {}) {
             } else update.proposal = proposal
           }
         }
+        if (n <= finalHeight) {
+          update.checkpoint = checkpoint(update)
+          update.tail = []
+        } else {
+          update.tail = [...(state.tail ?? []), checkpoint(update)]
+        }
         publish(update)
         if (update.proposal || once)
           console.log(json({ type, block: n, flags, proposal: update.proposal?.id }))
       }
     } catch (e) {
       deferred = null
-      // RPC exceptions may include endpoint credentials. Only expose the short diagnostic.
-      const error = String(e.shortMessage || e.message)
-        .split('\n')[0]
-        .replace(/https?:\/\/\S+/g, '[rpc]')
-        .slice(0, 180)
+      const error = diagnostic(e)
       publish({ error, proposal: null })
       console.error(type, error)
       if (once) throw Error(error)

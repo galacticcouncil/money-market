@@ -166,7 +166,7 @@ export function board(env, api, preview, deployment, analysis, compose) {
         if (deployment) {
           for (const state of [manager, pauser]) {
             if (!state) continue
-            for (const key of ['history', 'queue', 'executions', 'controls']) delete state[key]
+            for (const key of ['history', 'queue', 'executions', 'controls', 'checkpoint', 'tail']) delete state[key]
           }
         }
         const insights = analysis ? await analysis.read(manager, pauser) : preview?.insights

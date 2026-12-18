@@ -27,7 +27,7 @@ test('hosted board checks both observers and scopes unsigned exports to its depl
   assert.equal((await get('/assets/hydration.svg')).headers.get('content-type'), 'image/svg+xml')
   assert.equal((await get('/run/secrets/hodlar_openrouter')).status, 404)
   assert.equal((await get('/assets/other.woff2')).status, 404)
-  write('manager', { ...manager, history: [1], executions: {}, controls: {} })
+  write('manager', { ...manager, history: [1], executions: {}, controls: {}, checkpoint: {}, tail: [{}] })
   assert.equal((await get('/healthz')).status, 503)
   write('pauser', { snapshot: { time: 0 } })
   assert.equal((await get('/healthz')).status, 503)
@@ -37,6 +37,8 @@ test('hosted board checks both observers and scopes unsigned exports to its depl
   assert.deepEqual(state.deployment, deployment)
   assert.equal(state.manager.history, undefined)
   assert.equal(state.manager.controls, undefined)
+  assert.equal(state.manager.checkpoint, undefined)
+  assert.equal(state.manager.tail, undefined)
   const prepare = (kind) =>
     get('/api/prepare', {
       method: 'POST',
