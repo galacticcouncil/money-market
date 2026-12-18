@@ -15,7 +15,7 @@
 #                           set this while the code read `VAULT_ADDRESS`, so every
 #                           vault-level op was silently skipped for months.
 #   JUICER_ROUNDING_RESERVES - per-vault JSON base-unit minimum/target policy
-#   HARVESTER_ADDRESS     — Harvester; harvest is skipped when unset
+#   HARVESTER_ADDRESS     — enables harvests (skipped when unset); the loop's harvester() wins when readable
 #   LOOPER_PRIVATE_KEY    — signer key. Maintenance is PERMISSIONLESS (gas only);
 #                           DEPOSIT_GUARDIAN_ROLE lets it set the vaults' deficitStop,
 #                           the loop's KEEPER_ROLE lets it quote its intents.

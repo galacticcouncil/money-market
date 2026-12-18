@@ -55,7 +55,8 @@ export function efficientCandidate<T extends {fills: readonly Fill[]}>(
   return choices[0].candidate;
 }
 
-export function executionQuotes(fills: readonly Fill[], driftBps: bigint, servicingLanes: ReadonlySet<string> = new Set()) {
+export function executionQuotes(fills: readonly Fill[], driftBps: bigint, servicingLanes: ReadonlySet<string> = new Set(),
+  standing: readonly {lane: Hex; amountIn: bigint; minOut: bigint}[] = []) {
   if (driftBps < 0n || driftBps >= 10_000n) throw new Error('invalid quote drift');
   const unique = new Map<Hex, {lane: Hex; amountIn: bigint; minOut: bigint}>();
   for (const f of fills) {
@@ -68,6 +69,9 @@ export function executionQuotes(fills: readonly Fill[], driftBps: bigint, servic
     const factor = servicingLanes.has(f.lane.toLowerCase()) ? 2n : 1n;
     unique.set(f.lane, {lane: f.lane, amountIn: f.amountIn * factor, minOut: minOut * factor});
   }
+  // a measured fill always wins over a standing quote
+  const seen = new Set([...unique.keys()].map(lane => lane.toLowerCase()));
+  for (const q of standing) if (!seen.has(q.lane.toLowerCase())) { seen.add(q.lane.toLowerCase()); unique.set(q.lane, q); }
   return [...unique.values()];
 }
 
