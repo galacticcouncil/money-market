@@ -58,8 +58,11 @@ contract VaultTest is VaultFixture {
         vault.pauseDeposits();
         vault.mint(address(this), 5);
         assertEq(token.balanceOf(address(this)), 5);
-        vm.expectRevert(Invalid.selector);
-        vault.requestWithdrawal(5);
+        uint256 id = vault.requestWithdrawal(5);
+        assertEq(vault.getRequest(id).owed, 5);
+        vm.warp(block.timestamp + 48 hours);
+        assertTrue(vault.claimable(id));
+        assertEq(vault.claim(id), 5);
         vm.expectRevert();
         vault.deposit(address(usd), 1e6, 0);
         vm.expectRevert(Forbidden.selector);
@@ -98,19 +101,41 @@ contract VaultTest is VaultFixture {
         vault.claim(id);
     }
 
-    function testHollarCapLastDustAndIdleSettlement() public {
+    function testHollarBelowMinimumAfterDebtClipReverts() public {
         exit(11e18);
         h.transfer(address(vault), 1e18);
         vault.deposit(address(usd), 1e6, 0);
         h.transfer(address(vault), 9.5e18);
         assertEq(vault.settle(), 9.5e18);
+        vm.expectRevert(Invalid.selector);
+        vault.deposit(address(h), 10e18, 0);
+        assertEq(vault.debt(), 0.5e18);
+        assertEq(h.balanceOf(address(this)), 0.5e18);
+    }
+
+    function testHollarClipAtMinimumIssuesOnlyDebt() public {
+        exit(1e18);
         vm.expectRevert(BadFill.selector);
-        vault.deposit(address(h), 10e18, 1e18);
-        assertEq(vault.deposit(address(h), 10e18, 0), 0.5e18);
+        vault.deposit(address(h), 10e18, 1e18 + 1);
+        assertEq(vault.deposit(address(h), 10e18, 1e18), 1e18);
+        assertEq(token.balanceOf(address(this)), 1e18);
+        assertEq(h.balanceOf(address(this)), 0);
         assertEq(vault.debt(), 0);
         assertEq(h.balanceOf(address(vault)), 0);
         vm.expectRevert(Invalid.selector);
         vault.deposit(address(h), 1e18, 0);
+    }
+
+    function testPartialRequestCanExitDustRemainder() public {
+        vault.deposit(address(usd), 2e6, 0);
+        uint256 first = vault.requestWithdrawal(2e18 - 1);
+        uint256 last = vault.requestWithdrawal(1);
+        assertEq(vault.getRequest(last).owed, 1);
+        assertEq(vault.activeSupply(), 0);
+        vm.warp(block.timestamp + 48 hours);
+        assertEq(vault.claim(first), 2e18 - 1);
+        assertEq(vault.claim(last), 1);
+        assertEq(vault.queuedObligations(), 0);
     }
 
     function testSeedAtomicOneShot() public {

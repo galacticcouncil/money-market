@@ -19,7 +19,7 @@ The balance and quote can change. Refresh both at a named block before the refer
 
 ## Decisions for governance
 
-- Confirm the receipt quantity, HOLLAR valuation, asset registry ID, existential deposit, fixed APR, cap on total obligations and minimum entry and exit value. New withdrawal requests use a **48-hour delay** at launch.
+- Confirm the receipt quantity, HOLLAR valuation, asset registry ID, existential deposit, fixed APR, cap on total obligations and minimum entry value. New withdrawal requests use a **48-hour delay** at launch.
 - Set the facilitator bucket with reference to downside asset values and HSM liquidity. A request exceeding idle HOLLAR and available mint room must wait in full.
 - Select the Root-controlled upgrader, guardian, pauser, board multisig and its signing threshold. Verify the multisig's Hydration EVM address and binding. Specify a distinct operator for any future automatic actions.
 - Review every route, price key, LP and Looper parameter in [hydration.mjs](ops/hydration.mjs) against the enactment runtime. Confirm funding for any PRIME opening and HDX fees. Decide on a mandate separately through the board.

@@ -160,10 +160,9 @@ contract HODLARVault is Mandates, ReentrancyGuardUpgradeable, UUPSUpgradeable, I
         bool hollar = token == address(_book.venues.hollar);
         if (!hollar && !_stables.contains(token)) revert Invalid();
         uint256 scale = hollar ? 1 : 10 ** (18 - IERC20Metadata(token).decimals());
-        if (amount * scale < minAmount) revert Invalid();
         if (hollar) amount = Math.min(amount, debt());
         uint256 value = amount * scale;
-        if (value == 0 || obligations() + value > depositCap) revert Invalid();
+        if (value == 0 || value < minAmount || obligations() + value > depositCap) revert Invalid();
         Operations.pull(token, msg.sender, amount, false);
         shares = _issue(msg.sender, value);
         if (shares < minHodlarOut) revert BadFill();
@@ -214,7 +213,7 @@ contract HODLARVault is Mandates, ReentrancyGuardUpgradeable, UUPSUpgradeable, I
         _accrue();
         if (shares == 0 || shares > activeSupply) revert Invalid();
         uint256 owed = Math.mulDiv(shares, _active, activeSupply);
-        if (owed == 0 || owed < minAmount) revert Invalid();
+        if (owed == 0) revert Invalid();
         Operations.pull(address(hodlar), msg.sender, shares, false);
         activeSupply -= shares;
         _active -= owed;
