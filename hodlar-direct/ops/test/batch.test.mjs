@@ -99,27 +99,3 @@ test('long lists split below the EVM gas limit for one call', () => {
   assert.ok(groups.every((g) => g.gas <= 2 ** 24))
   assert.equal(count, 32)
 })
-
-test('half and max refer to the whole balance and stop at what the batch leaves', async () => {
-  const html = { textContent: '', value: '', hidden: false, close() {}, scrollIntoView() {}, replaceChildren() {}, querySelector: () => ({ replaceChildren() {} }), focus() {}, showModal() {} }
-  const els = {}
-  const $ = (id) => (els[id] ??= { ...html, dataset: {}, style: {} })
-  const buttons = [{ dataset: { share: '50' } }, { dataset: { share: '100' } }]
-  globalThis.document = { querySelectorAll: (q) => (q === '[data-share]' ? buttons : []) }
-  const node = () => ({ ...html, append() {}, setAttribute() {} })
-  const c = (await import('../web/batch.js')).composer({ $, text: (id, v) => ($(id).textContent = v), fmt: (n) => String(n), node })
-  c.update({ snapshot: { sequence: '1', metrics: { 'idle:0x0000000000000000000000000000000100000017': '66431000000' } } })
-  c.open('USDT')
-  const half = () => (buttons[0].onclick(), $('amount').value)
-  assert.equal(half(), '33215.5')
-  $('composerForm').onsubmit({ preventDefault() {} })
-  c.open('USDT')
-  assert.equal(half(), '33215.5')
-  assert.match($('available').textContent, /33215.5 of 66431 unused/)
-  buttons[1].onclick()
-  assert.equal($('amount').value, '33215.5')
-  $('composerForm').onsubmit({ preventDefault() {} })
-  c.open('USDT')
-  assert.equal(half(), '0')
-  delete globalThis.document
-})

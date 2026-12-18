@@ -52,12 +52,6 @@ export function composer({ $, text, fmt, node }) {
   // Subtract capital already used by this batch. The simulation checks final balances.
   const free = (id) => steps.filter((s) => s.source === id)
     .reduce((n, s) => n - (toAtomic(s.request.amount ?? '0', sources[id].decimals) ?? 0n), balances[id] ?? 0n)
-  // Shares refer to the whole balance, so two halves use all of it. Never exceed what is still unused.
-  const share = (id, percent) => {
-    const left = free(id) > 0n ? free(id) : 0n
-    const part = ((balances[id] ?? 0n) * percent) / 100n
-    return part < left ? part : left
-  }
   const proceeds = (id) => steps.some((s) => s.request.to === id)
   const loopStaged = () => steps.some((s) => ['loop', 'unwind'].includes(s.request.kind))
   const number = (value, digits = 2) => fmt(Number(value), digits)
@@ -111,9 +105,7 @@ export function composer({ $, text, fmt, node }) {
     $('amount').value = ''
     if (config.unit) {
       text('unit', config.unit)
-      const left = number(toDecimal(free(id) > 0n ? free(id) : 0n, config.decimals))
-      const total = number(toDecimal(balances[id] ?? 0n, config.decimals))
-      text('available', left === total ? left + ' available' : left + ' of ' + total + ' unused by this batch')
+      text('available', number(toDecimal(free(id) > 0n ? free(id) : 0n, config.decimals)) + ' available')
     }
     configure(config.actions[0][0])
     $('composer').showModal()
@@ -172,7 +164,8 @@ export function composer({ $, text, fmt, node }) {
   $('slider').oninput = slide
   for (const button of document.querySelectorAll('[data-share]'))
     button.onclick = () => {
-      $('amount').value = toDecimal(share(source, BigInt(button.dataset.share)), sources[source].decimals)
+      const n = free(source)
+      $('amount').value = n > 0n ? toDecimal((n * BigInt(button.dataset.share)) / 100n, sources[source].decimals) : '0'
     }
   $('composerForm').onsubmit = (event) => {
     event.preventDefault()
