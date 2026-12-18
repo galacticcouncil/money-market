@@ -80,10 +80,11 @@ def equity (s : State) :=
   (c + (s.cash - s.reserved) / 10^10 + inFlight8 s - debt8 s) * 10^10
 def live (s : State) := equity s - s.target
 def reserve (s : State) := ceilDiv (s.prime * 10^12) 100
+-- cash no unwind claims (the model has no safety de-lever), then a borrow that keeps HF at the 1.05 floor
+def free (s : State) := if s.target != 0 then 0 else s.cash - s.reserved
 def harvestable (s : State) :=
-  let protectedColl := if debt8 s == 0 then 0 else if lt s == 0 then coll8 s else
-    ceilDiv (debt8 s * (105 * 10^16) * 10000) (wad * lt s)
-  min (equity s - (s.principal + s.target + reserve s)) ((coll8 s - protectedColl) * 10^10)
+  let maximum := coll8 s * (lt s * wad) / (105 * 10^16 * 10000)
+  min (equity s - (s.principal + s.target + reserve s)) (free s + (maximum - debt8 s) * 10^10)
 def capacity (s : State) :=
   let available := harvestable s
   if available * wad < s.principal * 10^15 then 0 else available * s.total / live s
@@ -218,14 +219,17 @@ def harvestFor (input : State) (v shares : Nat) : Option (State × Nat) := do
   let s := (reconcile input).1
   let a := vault s v
   if a.shares < shares then none else do
-    let value := min (live s * shares / s.total) (harvestable s)
-    let amount := value / 10^12
+    -- HOLLAR at the $1 oracle: the value itself, paid from free cash first, then borrowed
+    let amount := min (live s * shares / s.total) (harvestable s)
     if amount == 0 then some (rebase s, 0) else do
-      let burned := ceilDiv (amount * 10^12 * s.total) (live s)
-      if serviceBlocked s v || a.weight < burned || s.prime < amount then none else do
+      let burned := ceilDiv (amount * s.total) (live s)
+      if serviceBlocked s v || a.weight < burned then none else do
         let s := setVault s v { a with shares := a.shares - burned, weight := a.weight - burned }
-        let s := { s with prime := s.prime - amount, total := s.total - burned, gift := s.gift + amount }
-        if hf s < wad then none else some (rebase s, amount)
+        let paid := min (free s) amount
+        let s := { s with
+          cash := s.cash - paid, debt := s.debt + (amount - paid),
+          total := s.total - burned, gift := s.gift + amount }
+        if paid != amount && hf s < wad then none else some (rebase s, amount)
 
 def harvest (input : State) (settleFirst : Bool := true) : Option (State × Nat) := do
   let initial := if settleFirst then (reconcile input).1 else input

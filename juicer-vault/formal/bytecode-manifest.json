@@ -33,13 +33,13 @@
         "settingsSha256": "d0df919045cd07b7a5e1f1397a3f898ed428b1e1ea33c204cecaf5d32a28c1de",
         "creation": {
           "bytes": 24890,
-          "sha256": "96245b98cf02422d08e9ed02139b2dd783a2f2446ad72221ee19e4ca6170e73b",
+          "sha256": "7eb9e99c0fa5f3a86f1c5c86833c278f78815968f567e116673ca397fd56e4d9",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "immutableReferencesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "runtimeTemplate": {
           "bytes": 24469,
-          "sha256": "38793633a3a5612de1e7938659600202b0f9c5b30da6d86dd105d065d7d3cdfc",
+          "sha256": "a364cc2ab3d55eeec06403b27014b4e086d020a903bea6c433fe515fd191b008",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "immutableReferencesSha256": "9ee7c5c15a6b43700f29584df8f4a9596242866dafb137e7cb365945ad9ef65b"
         },
@@ -60,14 +60,14 @@
         "viaIR": true,
         "settingsSha256": "5f097e4d73b72044314be6b4b571fe43b9d3aff2e302e9fa599736a0dcb48500",
         "creation": {
-          "bytes": 19997,
-          "sha256": "d49324ae5e6a845da69d72151202cecab07c077cb66edd292d9adb68618855b6",
+          "bytes": 22524,
+          "sha256": "15111f5516a7b4764a8ebbbf9082bde1edb76f0089cd5d307d70ea2f6951eb86",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "immutableReferencesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "runtimeTemplate": {
-          "bytes": 19969,
-          "sha256": "9408862608d8130882261378ba64a8f75a0361794cc8f206242312ad8750925f",
+          "bytes": 22495,
+          "sha256": "85d9772b82ca0551de8ccf87add151c18d7bbd82cf6914285b1cf62b446141db",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "immutableReferencesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
@@ -119,19 +119,19 @@
         "viaIR": true,
         "settingsSha256": "0632dac0eb52d715a18b0dd699c6afba944db0d0c03d907d722f6146207ab85d",
         "creation": {
-          "bytes": 10395,
-          "sha256": "ad7beb287543464fe009e8308b716162655c4fdc708478d50f300f99ba282e40",
+          "bytes": 10705,
+          "sha256": "60b5166ca683264cbfc04bf61471b3907abb1f45d846ac10959449deae9b42f1",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "immutableReferencesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "runtimeTemplate": {
-          "bytes": 9858,
-          "sha256": "c588a687f48a0f8ddedf66f74bf0ee31977ebfdb1b4be7de3657b352708e09ea",
+          "bytes": 10105,
+          "sha256": "5344a7caa2d0e4fd05de3a320a62e8d2696c34d456de0f4286f4041031a15136",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-          "immutableReferencesSha256": "6bbf3a2a4c4e5a4a83bfb0aa7baed96cc9a00601f0ed4230a6914cf320b92440"
+          "immutableReferencesSha256": "681d64af8b63ae0cc7395dedac081ba6af01b6aa306a29d807abeedbe7aa4f09"
         },
-        "methodCount": 24,
-        "methodIdentifiersSha256": "c7af3f4073a9001c440c5ffd1a5422392748e238db6934a24268bdee342dfdba"
+        "methodCount": 25,
+        "methodIdentifiersSha256": "53b93c1e5a9208eb4c4c4f761ade02b27a29d64cb7cec140e49fa81836577dfa"
       }
     },
     "JuicerDiscount": {
@@ -267,19 +267,19 @@
         "viaIR": true,
         "settingsSha256": "8a15e54db3c4ee3045f00295fe843b8ee91f9b9219923f1df4751d7f5af24db3",
         "creation": {
-          "bytes": 22404,
-          "sha256": "2037474ce5a5aad110834c2d7c979b0b5cc4b1fa19ea32ad1c3d88ab82faaaa5",
+          "bytes": 22713,
+          "sha256": "0b9013fa95d4c1d1063a27b0bfdd36896754f2c8b9a3427c979c0822194b8fde",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
           "immutableReferencesSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
         },
         "runtimeTemplate": {
-          "bytes": 22025,
-          "sha256": "14b19fb2cf296c0b9751b9d60a766cdbdd29d0fd7ac0a12fcc0276ce9bddc44f",
+          "bytes": 22334,
+          "sha256": "80f267a65313af88a6c2d5935c4eabf1e462ab908254920cc8987dde37f63f47",
           "linkReferencesSha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-          "immutableReferencesSha256": "a8768b25adfb71c0098c299aa9d959e51acc60edfabf3f4c68673890e217f87f"
+          "immutableReferencesSha256": "fab52dbb296c9413291ff854535783256650745a4c7c23483539170ed43d08cb"
         },
-        "methodCount": 97,
-        "methodIdentifiersSha256": "be753250c436ce5147ec5891708058a6cf797531a0b55a387d640626488cc824"
+        "methodCount": 98,
+        "methodIdentifiersSha256": "e5e7437b68029c2790141c1c98191d98fcc6ba89fe72dd37826d2e0b91fcb200"
       },
       "dispatchMethods": {
         "clearCollateral(address)": "4542ed3c"

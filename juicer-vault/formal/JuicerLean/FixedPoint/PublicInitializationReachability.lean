@@ -265,10 +265,10 @@ theorem harvestAll_initializationSafe (s : State) (minimum : Nat) (h : Initializ
     OnSuccess (fun result : State × Nat => InitializationSafe result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
   have hn := checkpoint_initializationSafe s zeroId zeroId h
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     InitializationSafe (checkpoint s zeroId zeroId) minimum hn
     (harvestFunding_initializationSafe (checkpoint s zeroId zeroId) (harvestBurn (checkpoint s zeroId zeroId)) hn)
-    compoundFunds_initializationSafe (fun _ hx => hx)
+    compoundHollar_initializationSafe (fun _ hx => hx)
 
 theorem raw_compound_initializationSafe (s : State) (caller a b n : Nat) (h : InitializationSafe s) :
     OnSuccess (fun result : State × Nat => InitializationSafe result.1) (rawRunCall s ⟨24, caller, a, b, n⟩) := by

@@ -111,12 +111,12 @@ contract LeanSharedIntentTest is Test {
         harvester.setFeeController(address(new SharedIntentFees()));
         ExecutionController control = new ExecutionController(address(this), 300, 20);
         harvester.setExecutionController(address(control));
-        control.configureBudget(bytes32(uint256(1)), address(prime), 1e30, 0);
+        control.configureBudget(bytes32(uint256(1)), address(hollar), 1e30, 0);
         for (uint256 i; i < 2; ++i) {
-            vaults[i] = new SharedIntentVault(loop, prime);
+            vaults[i] = new SharedIntentVault(loop, hollar);
             loop.registerVault(address(vaults[i]));
             harvester.addVault(address(vaults[i]));
-            control.configureLimit(address(vaults[i]), address(prime), address(prime), bytes32(uint256(1)), 1, 1e30);
+            control.configureLimit(address(vaults[i]), address(hollar), address(hollar), bytes32(uint256(1)), 1, 1e30);
         }
         loop.setHarvester(address(harvester));
         loop.setTranches(10_000_000e18, 50e6);
@@ -138,7 +138,7 @@ contract LeanSharedIntentTest is Test {
         state[4] = loop.totalShares(); state[5] = loop.principalEquity();
         state[6] = loop.unwindTargetEquity(); state[7] = loop.reservedFreed();
         state[8] = loop.unwindOrderId(); state[9] = nonce;
-        state[10] = prime.balanceOf(address(harvester)); state[11] = block.timestamp;
+        state[10] = hollar.balanceOf(address(harvester)); state[11] = block.timestamp;
         state[12] = harvester.lastHarvestAt(); state[13] = loop.totalEquity();
         state[14] = loop.harvestCapacity(); state[15] = loop.healthFactor();
         (uint64 n, uint64 deadline, uint8 kind,, uint128 input, uint128 minimum, uint128 fair, uint128 inBase, uint128 outBase) = loop.pendingIntent();
@@ -180,7 +180,7 @@ contract LeanSharedIntentTest is Test {
         else if (op == 8) return loop.pokeRepay();
         else if (op == 9) vm.warp(block.timestamp + amount);
         else if (op == 10) return harvester.harvest(new uint256[](2));
-        else if (op == 11) prime.mint(address(harvester), amount);
+        else if (op == 11) hollar.mint(address(harvester), amount);
         else if (op == 12) return vaults[actor].pull();
         else if (op == 13) _callback(ids[actor], amount);
         else if (op == 14) vaults[actor].acknowledgeCost();
@@ -273,7 +273,7 @@ contract LeanSharedIntentTest is Test {
         for (uint256 i; i < 5; ++i) assertTrue(_step(10, 0, 0));
         assertEq(vaults[0].compounded(), 0);
         assertEq(vaults[1].compounded(), 500_000_000);
-        assertEq(prime.balanceOf(address(harvester)), 500_000_000);
+        assertEq(hollar.balanceOf(address(harvester)), 500_000_000);
         assertEq(harvester.parkedGiftOf(address(vaults[0])), 500_000_000);
         assertEq(harvester.parkedGiftOf(address(vaults[1])), 0);
         _record(998, 0, steps, true, 0);

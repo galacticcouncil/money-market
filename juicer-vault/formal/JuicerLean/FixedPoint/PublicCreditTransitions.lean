@@ -180,6 +180,36 @@ theorem compoundFunds_creditReady (s : State) (out reward service feeAmount : Na
   exact compoundFinish_creditReady _ _ _ _ _ _ _ _
     (creditReady_synth (pay next 0 0).1 s.synth (pay_creditReady next 0 0 hn))
 
+theorem addPositionCash_creditReady (s : State) (amount : Nat) (h : CreditReadyHistory s) :
+    CreditReadyHistory (addPositionCash s amount) :=
+  setPosition_creditReady s 0 _ h rfl (Nat.le_add_right _ _)
+
+theorem hollarRepay_creditReady (s : State) (spend : Nat) (h : CreditReadyHistory s) : CreditReadyHistory (hollarRepay s spend) :=
+  creditReady_synth _ s.synth (pay_creditReady _ 0 0 (addPositionCash_creditReady s spend h))
+
+theorem hollarRetain_creditReady (s : State) (rewardSpent cashBefore : Nat) (h : CreditReadyHistory s) :
+    CreditReadyHistory (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_creditReady s _ h
+  · exact h
+
+theorem hollarSale_creditReady (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : CreditReadyHistory s) : OnSuccess CreditReadyHistory (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · exact fundCollateral_creditReady s _ _ _ h
+
+theorem compoundHollar_creditReady (s : State) (minimum amount reward service feeAmount : Nat) (h : CreditReadyHistory s) :
+    OnSuccess CreditReadyHistory (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_creditReady _ _ _ _ _ _ _ (hollarRetain_creditReady _ _ _ (hollarRepay_creditReady s _ h))
+
 theorem settleOwner_exitCreditReady (s : State) (i : Nat) (h : ExitCreditReady s) :
     ExitCreditReady (settleOwner s i) := by
   unfold settleOwner

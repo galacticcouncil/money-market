@@ -256,6 +256,36 @@ theorem compoundFunds_metadata (s : State) (out reward service feeAmount : Nat) 
   exact compoundFinish_metadata _ _ _ _ _ _ _ _
     (metadata_synth (pay next 0 0).1 s.synth (pay_metadata next 0 0 hn))
 
+theorem addPositionCash_metadata (s : State) (amount : Nat) (h : PublicMetadata s) :
+    PublicMetadata (addPositionCash s amount) :=
+  h
+
+theorem hollarRepay_metadata (s : State) (spend : Nat) (h : PublicMetadata s) : PublicMetadata (hollarRepay s spend) :=
+  metadata_synth _ s.synth (pay_metadata _ 0 0 (addPositionCash_metadata s spend h))
+
+theorem hollarRetain_metadata (s : State) (rewardSpent cashBefore : Nat) (h : PublicMetadata s) :
+    PublicMetadata (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_metadata s _ h
+  · exact h
+
+theorem hollarSale_metadata (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : PublicMetadata s) : OnSuccess PublicMetadata (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · exact fundCollateral_metadata s _ _ _ h
+
+theorem compoundHollar_metadata (s : State) (minimum amount reward service feeAmount : Nat) (h : PublicMetadata s) :
+    OnSuccess PublicMetadata (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_metadata _ _ _ _ _ _ _ (hollarRetain_metadata _ _ _ (hollarRepay_metadata s _ h))
+
 theorem unwindHead_metadata (s : State) (h : PublicMetadata s) :
     OnSuccess PublicMetadata (unwindHead s) := by
   unfold unwindHead

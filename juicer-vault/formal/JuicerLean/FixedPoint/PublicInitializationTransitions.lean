@@ -277,6 +277,38 @@ theorem compoundFunds_initializationSafe (s : State) (out reward service feeAmou
   exact compoundFinish_initializationSafe _ _ _ _ _ _ _ _
     (initializationSafe_synth (pay next 0 0).1 s.synth (pay_initializationSafe next 0 0 hn))
 
+theorem addPositionCash_initializationSafe (s : State) (amount : Nat) (h : InitializationSafe s) :
+    InitializationSafe (addPositionCash s amount) :=
+  h
+
+theorem hollarRepay_initializationSafe (s : State) (spend : Nat) (h : InitializationSafe s) : InitializationSafe (hollarRepay s spend) :=
+  initializationSafe_synth _ s.synth (pay_initializationSafe _ 0 0 (addPositionCash_initializationSafe s spend h))
+
+theorem hollarRetain_initializationSafe (s : State) (rewardSpent cashBefore : Nat) (h : InitializationSafe s) :
+    InitializationSafe (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_initializationSafe s _ h
+  · exact h
+
+theorem hollarSale_initializationSafe (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : InitializationSafe s) : OnSuccess InitializationSafe (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · apply fundCollateral_initializationSafe s _ _ _ h
+        intro hz
+        simp only [activeSupply, hz, Nat.zero_sub, Nat.mul_zero, Nat.zero_div]
+
+theorem compoundHollar_initializationSafe (s : State) (minimum amount reward service feeAmount : Nat) (h : InitializationSafe s) :
+    OnSuccess InitializationSafe (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_initializationSafe _ _ _ _ _ _ _ (hollarRetain_initializationSafe _ _ _ (hollarRepay_initializationSafe s _ h))
+
 theorem unwindCommitted_initializationSafe (s : State) (q : UnwindNumbers)
     (h : InitializationSafe s) : InitializationSafe (unwindCommitted s q) := by
   have hn : InitializationSafe (commitExitAccount s) := by

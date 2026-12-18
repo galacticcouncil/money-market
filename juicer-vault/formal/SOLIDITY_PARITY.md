@@ -219,6 +219,15 @@ fresh batches, resumed batches and receipts arriving during an unfinished batch.
 reward/protocol reservation release and compounding. the model caps its burn at held source
 shares and consumes the proportional realized reserve slice, matching the Harvester capacity cap.
 `harvestBound_all` proves the resulting capacity bound for every state.
+the harvest is paid in HOLLAR (`compoundHollar`): the reward/service/fee split is taken on the HOLLAR
+amount, Main interest the spendable active cash leaves unpaid comes out of service then reward through
+`MainDebt.repay(0, 0, spend)` with the synthetic untouched, a reward-funded cash surplus is retained,
+and only the rest is sold, with the caller's minimum scaled to the sale and the fee and reward
+carried at the fill. its parts (`hollarRepay`, `hollarRetain`, `hollarSale`) preserve every public
+invariant the old collateral-servicing path did. `compoundFunds` stays for collateral input (op 24).
+not modelled here: the execution controller's HOLLAR lane minimum that caps `spend` (the market
+fixture binds no controller; `ExecutionControls.t.sol` covers it), the keeper's standing servicing
+quote, and PRIME input to `compound`, which keeps the old path and its forge tests.
 the unwind proofs connect lazy-account consumption, source/Main splitting, rounding coverage and
 request activation to the exact raw `startOne` body. `startMany_preserves` covers arbitrary loop
 lengths with a proof cursor that agrees with the final stored cursor. `startUnwinds` requires
@@ -299,7 +308,9 @@ ExecutionController; two callback vaults and a binding-only fee controller expos
 source-facing boundary.
 Lean starts from deployment constants and independently applies deposits, entry and exit intents,
 fills, refunds, unsolicited token arrivals, callbacks, reconciliation, harvests, blocked services,
-cost acknowledgements and pulls. every call result and 46 base fields plus every pallet intent
+cost acknowledgements and pulls. a harvest is paid in HOLLAR: free cash (none while an unwind is
+open) and then a borrow that keeps HF at the 1.05 deploy floor, `coll·lt/floor − debt`; the model
+has no safety de-lever, so the de-lever reservation of free cash is covered by forge tests only. every call result and 46 base fields plus every pallet intent
 are compared. delaying the initial Harvester reconciliation must change the prediction in covered
 states, preventing the PR #79 ordering fix from becoming a no-op in the model.
 
@@ -370,9 +381,10 @@ the repository-wide offline Forge run passes 801 tests with zero failures and 13
 fork/campaign skips.
 the gate includes source-body extraction and 24 rejection/mutation tests for its supported AST
 boundary, plus 24 guard-extractor tests. formal compiler remappings are fixed and relative, with automatic discovery disabled.
-the production Paris build binds 11 contracts and 459 selectors, including the two loss-carry and
-two parked-gift getters. CollateralVault is 24,555 bytes (21 bytes below the deployment limit),
-JuicerYieldAccounting is 13,506 bytes, Harvester is 9,858 bytes and SubLoopLogic is 23,602 bytes.
+the production Paris build binds 11 contracts and 462 selectors, including the two loss-carry and
+two parked-gift getters and both `harvestToken()` views. CollateralVault is 24,469 bytes (107 bytes below
+the deployment limit), CompoundLogic is 22,495 bytes, SubLoop is 22,334 bytes,
+JuicerYieldAccounting is 13,506 bytes, Harvester is 10,105 bytes and SubLoopLogic is 23,602 bytes.
 this artifact refresh includes the executable PR #79 fixes.
 
 ## reproduce
