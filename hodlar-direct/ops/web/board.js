@@ -9,6 +9,8 @@ const fmt = (n, digits = 2) =>
 const usd = (raw) => '$' + fmt(Number(raw) / 1e18)
 const short = (address) => address.slice(0, 7) + '…' + address.slice(-5)
 const pretty = (value) => JSON.stringify(value, null, 2)
+const pauseNames = (bits) => ['Deposits', 'Claims', 'Batches'].filter((_, i) => bits & (1 << i)).join(', ')
+const reviewWarning = (flags) => 'Manual review required · ' + flags.map((flag) => flag.reason).join(' · ')
 
 function theme(mode) {
   document.documentElement.dataset.theme = mode
@@ -128,12 +130,15 @@ async function refresh() {
   if (!preview && m && !m.broadcast) limits.push('Manager proposes only')
   if (!preview && !p?.broadcast) limits.push('Pauses require manual submission')
   if (limits.length) warn(limits.join(' · '), 'limits')
-  for (const f of p?.flags || []) warn('Pauser · ' + f.reason)
+  for (const f of p?.flags || []) {
+    const held = p.holds?.[f.reason]
+    warn('Pauser · ' + f.reason + (held ? ' · held after unpause · ' + pauseNames(held) : ''))
+  }
   for (const f of m?.flags || []) warn('Manager · ' + f.reason)
   $('vaultStatus').hidden = false
   tag('vaultStatus', s.paused === 7 ? 'Paused' : s.paused ? 'Partially paused' : 'Open', !s.paused)
   if (s.paused && s.paused !== 7)
-    warn('Paused · ' + ['Deposits', 'Claims', 'Batches'].filter((_, i) => s.paused & (1 << i)).join(', '))
+    warn('Paused · ' + pauseNames(s.paused))
   const chain = deployment ? deployment.network + ' · ' : 'Hydration · '
   text('network', preview ? 'Offline preview' : chain + domain.chainId)
   $('network').classList.toggle('connected', !preview && !stale && !m?.error && !p?.error)
@@ -248,10 +253,11 @@ async function refresh() {
   $('review').hidden = !q || expired || stale || !!m.error
   tag(
     'mode',
-    q ? (expired ? 'Expired' : q.authorized && m.broadcast ? 'Delegated' : 'Multisig') : 'Waiting',
+    q ? (expired ? 'Expired' : q.authorized && m.broadcast && !m.flags?.length ? 'Delegated' : 'Multisig') : 'Waiting',
     !!q && !expired
   )
   if (q) {
+    if (m.flags?.length) box.append(node('p', reviewWarning(m.flags), 'notice'))
     box.append(node('h3', q.rule.id), node('p', q.reason), node('small', 'Source · ' + q.source))
     for (const { label, value, note } of operations)
       line('suggestion', label, value, note?.replace(/0x[0-9a-f]{40}/gi, short))
@@ -371,8 +377,9 @@ async function prepare(kind) {
   $('openApp').removeAttribute('href')
   $('save').hidden = $('copy').hidden = !!result.preview
   text('txTitle', result.preview ? 'Preview only' : 'Unsigned transaction')
-  $('signNote').hidden = !!result.preview
-  text('signNote', multisigNotice)
+  const warning = result.flags?.length ? reviewWarning(result.flags) : ''
+  $('signNote').hidden = !!result.preview && !warning
+  text('signNote', [warning, !result.preview && multisigNotice].filter(Boolean).join(' · '))
   text('operation', result.decoded.functionName)
   text('payload', pretty(result))
   text('copy', result.multisig ? 'Copy SCALE call' : 'Copy EVM calldata')

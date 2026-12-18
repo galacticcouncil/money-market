@@ -211,7 +211,10 @@ test('board reconstitutes simulated bytes, rejects stale, changed and expired tr
   assert.equal(out.decoded.functionName, 'executePlan')
   assert.equal(out.decoded.args[1][0].action, actions.indexOf('BilClaim'))
   assert.equal(out.decoded.args[2], 7n)
-  assert.throws(() => prepare(input, { ...state, flags: [{ mask: 1 }] }))
+  const flags = [{ mask: 1, reason: 'Deposit asset outside peg band' }]
+  const flagged = prepare(input, { ...state, flags })
+  assert.deepEqual(flagged.flags, flags)
+  assert.deepEqual(flagged.transaction, out.transaction)
   assert.throws(() => prepare(input, { ...state, snapshot: { ...state.snapshot, sequence: 8 } }))
   assert.throws(() => prepare(input, state, snapshot.time + 91))
   assert.throws(() => prepare(input, state, proposal.deadline))

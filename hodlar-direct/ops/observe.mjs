@@ -200,6 +200,18 @@ export async function observe(client, risk, block, requestIds, mandate) {
   return snapshot
 }
 
+export function pauseDecision(flags, previous = {}, logs = []) {
+  const cleared = logs.reduce((bits, log) => (log.eventName === 'Unpaused' ? bits | log.args.which : bits), 0)
+  const holds = {}
+  let mask = 0
+  for (const flag of flags) {
+    const held = ((previous[flag.reason] ?? 0) | cleared) & flag.mask
+    if (held) holds[flag.reason] = held
+    mask |= flag.mask & ~held
+  }
+  return { holds, mask }
+}
+
 export function permits(risk, caller, strategyId, requested, opsHash) {
   return risk.permissions.some(
     (p) =>

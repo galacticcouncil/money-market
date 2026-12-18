@@ -73,7 +73,6 @@ export function prepare(input, state, time = clock()) {
     const proposal = state.proposal
     if (
       !fresh ||
-      state.flags?.length ||
       !proposal ||
       proposal.id !== input.id ||
       time >= proposal.deadline ||
@@ -102,7 +101,9 @@ export function prepare(input, state, time = clock()) {
     data,
     gas: kind === 'approve' || kind === 'delegate' ? 15000000 : 1000000,
   }
-  return { kind, policy, transaction, decoded: decodeFunctionData({ abi, data }) }
+  const result = { kind, policy, transaction, decoded: decodeFunctionData({ abi, data }) }
+  if (kind === 'approve') result.flags = state.flags ?? []
+  return result
 }
 
 export function board(env, api, preview, deployment, analysis, compose) {
@@ -188,7 +189,7 @@ export function board(env, api, preview, deployment, analysis, compose) {
         const input = JSON.parse(Buffer.concat(chunks))
         if (req.url === '/api/batch') return res.end(json({ deployment, ...(await compose(input.steps)) }))
         const result = prepare(input, read('manager'), time())
-        if (preview && result.transaction) return res.end(json({ preview: true, decoded: result.decoded }))
+        if (preview && result.transaction) return res.end(json({ preview: true, decoded: result.decoded, flags: result.flags }))
         if (deployment && result.transaction) result.deployment = deployment
         if (api && result.transaction) result.multisig = multisig(api, result.transaction)
         return res.end(json(result))

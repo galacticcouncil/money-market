@@ -18,7 +18,7 @@ import {
   role,
   same,
 } from './policy.mjs'
-import { assess, batches, events, observe, permits, seconds } from './observe.mjs'
+import { assess, batches, events, observe, pauseDecision, permits, seconds } from './observe.mjs'
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const clock = () => Math.floor(Date.now() / 1000)
@@ -28,8 +28,8 @@ const diagnostic = (e) =>
     .replace(/https?:\/\/\S+/g, '[rpc]')
     .slice(0, 180)
 
-function checkpoint({ cursor, hash, queue, executions, history, activity }) {
-  return { cursor, hash, queue, executions, history, activity }
+function checkpoint({ cursor, hash, queue, executions, history, activity, holds }) {
+  return { cursor, hash, queue, executions, history, activity, holds }
 }
 
 function empty() {
@@ -40,6 +40,7 @@ function empty() {
     history: [],
     queue: [],
     activity: [],
+    holds: {},
   }
 }
 
@@ -56,7 +57,7 @@ export async function propose(
   prior,
   env,
   simulate,
-  { now = clock } = {}
+  { now = clock, manual = false } = {}
 ) {
   const rules = eligible(mandate, snapshot, executions)
   const reusable =
@@ -75,6 +76,7 @@ export async function propose(
     rule ? { ...snapshot, time: prior.deadline - mandate.validitySeconds } : snapshot
   )
   if (proposed.deadline <= now()) throw Error('Proposal expired')
+  if (manual) proposed.from = mandate.manager
   await simulate(proposed)
   return { ...selection, ...proposed, policy: commitment(mandate) }
 }
@@ -264,7 +266,7 @@ export async function run(type, env = process.env, options = {}) {
           rewind()
           throw Error('Block changed during observation')
         }
-        const { mask, flags, history } = assess(risk, snapshot, activity, state.history)
+        const { flags, history } = assess(risk, snapshot, activity, state.history)
         const executions = { ...state.executions }
         for (const b of activity) executions[b.strategyId + '/' + b.opsHash] = snapshot.time
         const update = {
@@ -276,10 +278,13 @@ export async function run(type, env = process.env, options = {}) {
           queue: snapshot.pending,
           flags,
           executions,
+          holds: {},
           error: null,
           activity: [...activity.map((b) => ({ ...b, block: n })), ...state.activity].slice(0, 30),
         }
         if (!manager) {
+          const { mask, holds } = pauseDecision(flags, state.holds, logs)
+          update.holds = holds
           const tx = await pause(client, risk, mask, send)
           if (flags.length) {
             update.incident = { block: n, flags, tx }
@@ -294,8 +299,7 @@ export async function run(type, env = process.env, options = {}) {
           update.grantedActions = actions.filter((_, n) => snapshot.scope.opMask & (1n << BigInt(n)))
           update.controls = controls(mandate, snapshot.sequence)
           update.proposal = null
-          if (mask) deferred = null
-          if (!mask && n === height && Math.abs(now() - snapshot.time) <= risk.maxAgeSeconds) {
+          if (n === height && Math.abs(now() - snapshot.time) <= risk.maxAgeSeconds) {
             const proposal = await propose(
               mandate,
               snapshot,
@@ -303,14 +307,14 @@ export async function run(type, env = process.env, options = {}) {
               deferred ?? state.proposal,
               env,
               ({ from, to, data }) => client.call({ account: from, to, data }),
-              { now }
+              { now, manual: flags.length > 0 }
             )
             deferred = null
             // Inference can outlast a block. Keep only a candidate, hidden from the board.
             // The next head rechecks conditions, cooldown, sequence, grant and simulation.
             if (proposal && !finalized && (await getHead('latest')).hash !== block.hash) {
               deferred = proposal
-            } else if (proposal?.authorized && send) {
+            } else if (proposal?.authorized && send && !flags.length) {
               if (
                 !permits(
                   risk,

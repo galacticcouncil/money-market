@@ -3,14 +3,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { decodeFunctionData } from 'viem'
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics } from 'viem'
+import { prepare } from '../board.mjs'
 import { run } from '../bot.mjs'
 import { examples } from '../examples.mjs'
+import { pauseDecision } from '../observe.mjs'
 import { abi, commitment, delegation, json, recipes } from '../policy.mjs'
 
 const address = (n) => '0x' + String(n).repeat(40)
 const [vault, manager, operator] = [1, 2, 3].map(address)
 const W = 10n ** 18n
+const unpause = (which) => ({ eventName: 'Unpaused', args: { which } })
 
 function fixture(t, type = 'pauser') {
   const dir = mkdtempSync(join(tmpdir(), 'hodlar-recovery-'))
@@ -20,6 +23,7 @@ function fixture(t, type = 'pauser') {
   const { risk, mandate } = examples({ vault, manager, operator, block: 1 })
   risk.maxDebt = '0'
   risk.prices = []
+  mandate.rules[0].automatic = true
   const env = { STATE_DIR: dir, RISK_FILE: join(dir, 'risk.json'), MANDATE_FILE: join(dir, 'mandate.json') }
   const file = join(dir, type + '.json')
   const stored = () => JSON.parse(readFileSync(file, 'utf8'))
@@ -115,18 +119,20 @@ test('a tip reorg restores finalized state and reads only the replacement blocks
   point.queue = ['12']
   point.executions = { swap: 800 }
   point.activity = [{ block: 5 }]
+  point.holds = { 'Facilitator debt above policy': 2 }
   state.proposal = { id: 'orphan' }
   state.executions = { orphan: 1000 }
   state.queue = ['99']
   state.history = []
   state.activity = []
   save(state)
+  chain.debt = 1n
   chain.fork = 6
   chain.ranges = []
   const result = await poll()
   assert.deepEqual(chain.ranges, [[6, 6]])
   assert.deepEqual(result.checkpoint, point)
-  for (const key of ['queue', 'executions', 'activity'])
+  for (const key of ['queue', 'executions', 'activity', 'holds'])
     assert.deepEqual(result[key], point[key])
   assert.deepEqual(result.history.slice(0, -1), point.history)
   assert.equal(result.snapshot.hash, 'new-6')
@@ -136,6 +142,7 @@ test('a tip reorg restores finalized state and reads only the replacement blocks
 
 test('a reorg during a scan drops the orphaned decision and resumes above the checkpoint', async (t) => {
   const { chain, poll, stored } = fixture(t, 'manager')
+  chain.debt = W
   assert.ok((await poll()).proposal)
   chain.disconnected = 8
   chain.height = 9
@@ -168,6 +175,7 @@ test('fresh and legacy state bootstrap once and promote finalized history withou
   const old = stored()
   delete old.checkpoint
   delete old.tail
+  delete old.holds
   save(old)
   chain.ranges = []
   assert.equal((await poll()).checkpoint.cursor, 2003)
@@ -195,4 +203,80 @@ test('finalized mode reads one head per pass and checkpoints every completed blo
   assert.equal(state.checkpoint.hash, state.hash)
   assert.deepEqual(state.checkpoint.history, state.history)
   assert.deepEqual(state.tail, [])
+})
+
+test('holds apply per reason and bit until the flag clears', () => {
+  const backing = { mask: 7, reason: 'Backing below floor' }
+  const partial = pauseDecision([backing], {}, [unpause(4)])
+  assert.deepEqual(partial, { mask: 3, holds: { [backing.reason]: 4 } })
+  assert.deepEqual(pauseDecision([backing], partial.holds), partial)
+  assert.equal(pauseDecision([backing], partial.holds, [unpause(1), unpause(2)]).mask, 0)
+  for (const [reason, mask] of [
+    ['Unexpected caller or operation ', 4],
+    ['Deposit asset outside peg band ', 1],
+  ]) {
+    const a = { reason: reason + 'A', mask }
+    const b = { reason: reason + 'B', mask }
+    const held = pauseDecision([a], {}, [unpause(7)])
+    assert.equal(held.mask, 0)
+    assert.equal(pauseDecision([a, b], held.holds).mask, mask)
+    const cleared = pauseDecision([], held.holds)
+    assert.deepEqual(cleared.holds, {})
+    assert.equal(pauseDecision([a], cleared.holds).mask, mask)
+  }
+})
+
+test('the watcher honors an on-chain unpause across restarts and re-arms when the flag clears', async (t) => {
+  const { chain, poll } = fixture(t)
+  chain.height = chain.final
+  chain.debt = W
+  await poll()
+  assert.equal(chain.paused, 2)
+  chain.paused = 0
+  chain.logs.set(++chain.height, [
+    {
+      address: vault,
+      topics: encodeEventTopics({ abi, eventName: 'Unpaused', args: { by: manager } }),
+      data: encodeAbiParameters([{ type: 'uint8' }], [2]),
+    },
+  ])
+  chain.final = chain.height
+  const state = await poll()
+  assert.deepEqual(state.holds, { 'Facilitator debt above policy': 2 })
+  assert.deepEqual(state.checkpoint.holds, state.holds)
+  chain.height++
+  await poll()
+  assert.equal(chain.sent.length, 1)
+  chain.debt = 0n
+  chain.height++
+  assert.deepEqual((await poll()).holds, {})
+  chain.debt = W
+  chain.height++
+  await poll()
+  assert.equal(chain.sent.length, 2)
+  assert.equal(chain.paused & 2, 2)
+})
+
+test('an authorized rule under a flag is simulated and exported for the manager only', async (t) => {
+  const { chain, poll, mandate } = fixture(t, 'manager')
+  chain.debt = W
+  const state = await poll()
+  assert.equal(state.proposal.authorized, true)
+  assert.equal(state.proposal.from, manager)
+  assert.equal(chain.calls[0].account, manager)
+  assert.equal(state.flags[0].mask, 2)
+  assert.deepEqual(chain.sent, [])
+  const exported = prepare({ kind: 'approve', document: mandate, id: state.proposal.id }, state, chain.time)
+  assert.deepEqual(exported.flags, state.flags)
+  assert.equal(exported.transaction.from, manager)
+  assert.equal(exported.transaction.data, state.proposal.data)
+  chain.paused = 4
+  chain.height++
+  assert.equal((await poll()).proposal, null)
+  chain.paused = 0
+  chain.debt = 0n
+  chain.height++
+  await poll()
+  assert.equal(chain.sent.length, 1)
+  assert.equal(chain.sent[0].functionName, 'executePlan')
 })
