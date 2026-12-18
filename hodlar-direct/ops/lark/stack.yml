@@ -1,0 +1,46 @@
+version: "3.8"
+services:
+  web:
+    image: IMAGE_PLACEHOLDER
+    read_only: true
+    environment:
+      INFERENCE_MODEL: deepseek/deepseek-v4.1-flash-1214
+    secrets:
+      - source: hodlar_openrouter_v1
+        target: hodlar_openrouter
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
+    volumes:
+      - type: tmpfs
+        target: /tmp
+        tmpfs:
+          size: 33554432
+    networks:
+      - gateway
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 768M
+        reservations:
+          memory: 128M
+      update_config:
+        order: start-first
+        failure_action: rollback
+      labels:
+        traefik.enable: "true"
+        traefik.docker.network: gateway
+        traefik.http.routers.hodlar-dashboard.rule: Host(`hodlar.lark.hydration.cloud`)
+        traefik.http.routers.hodlar-dashboard.entrypoints: websecure
+        traefik.http.routers.hodlar-dashboard.tls: "true"
+        traefik.http.routers.hodlar-dashboard.tls.certresolver: myresolver
+        traefik.http.routers.hodlar-dashboard.service: hodlar-dashboard
+        traefik.http.services.hodlar-dashboard.loadbalancer.server.port: "8080"
+networks:
+  gateway:
+    external: true
+secrets:
+  hodlar_openrouter_v1:
+    external: true

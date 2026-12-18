@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HODLAR · Hydration board</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/hydration.svg" />
+    <link rel="preload" href="/assets/GeistRegular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/assets/GazpachoMedium.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/board.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="wrap bar">
+        <a href="/" class="brand" aria-label="Hydration board home">
+          <img src="/assets/hydration.svg" width="22" height="22" alt="" />
+          Hydration <em>board</em>
+        </a>
+        <nav aria-label="Board">
+          <button data-tab="portfolio" aria-pressed="true">Overview</button>
+          <button data-tab="strategy" aria-pressed="false">Strategy</button>
+          <button data-tab="activity" aria-pressed="false">Activity</button>
+        </nav>
+        <div class="tools">
+          <button class="icon" id="theme" aria-label="Switch to light mode" title="Switch to light mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <g class="sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></g>
+              <path class="moon" d="M21 13A9 9 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z" />
+            </svg>
+          </button>
+          <span class="chain" id="network">Awaiting data</span>
+        </div>
+      </div>
+    </header>
+    <main class="wrap" id="main">
+      <div class="row crumbs">
+        <div class="vault">
+          Vault <span>/</span>
+          <button id="copyVault" class="address" disabled aria-label="Copy vault address">
+            <span id="vault">Loading</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="8" y="8" width="13" height="13" rx="3" /><path d="M16 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v9a2 2 0 0 0 2 2h1" />
+            </svg>
+          </button>
+        </div>
+        <div class="block-info">
+          <span id="block"></span>
+          <button class="icon" id="refresh" title="Refresh data" aria-label="Refresh data">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6m6 0a8 8 0 1 0-1.7 6" /></svg>
+          </button>
+        </div>
+      </div>
+      <div class="heading">
+        <h1>HODLAR</h1>
+        <span id="boardKind">Manager multisig</span>
+        <span id="vaultStatus" class="tag" hidden></span>
+      </div>
+      <div id="warnings" role="status"></div>
+      <section id="portfolio" aria-label="Overview">
+        <article class="metrics" aria-label="Vault metrics">
+          <div>
+            <p>Net asset value</p>
+            <strong id="nav">—</strong><small id="assets">Awaiting valuation</small>
+          </div>
+          <div>
+            <p>Backing</p>
+            <strong id="backing">—</strong><small id="surplus"></small>
+          </div>
+          <div>
+            <p>Obligations</p>
+            <strong id="owed">—</strong><small id="queued"></small>
+          </div>
+          <div>
+            <p>HODLAR price</p>
+            <strong id="price">—</strong><small id="apr"></small>
+          </div>
+        </article>
+        <article class="metrics" id="performance" aria-label="Pool yield" hidden>
+          <div>
+            <p>Current APY</p>
+            <strong id="currentApy">—</strong><small>Strategy rates by weight</small>
+          </div>
+          <div>
+            <p>Effective APY</p>
+            <strong id="effectiveApy">—</strong><small id="tradeResult">After entry and exit results</small>
+          </div>
+          <div>
+            <p>HODLAR APY</p>
+            <strong id="holderApy">—</strong><small>Current rate compounded</small>
+          </div>
+          <div>
+            <p>APY margin</p>
+            <strong id="yieldMargin">—</strong><small>Effective less HODLAR</small>
+          </div>
+          <details>
+            <summary>How the APY is calculated</summary>
+            <div id="yieldRows"></div>
+            <p>Current APY weights each strategy's annual rate by its share of NAV. BIL uses the trailing
+              growth of its Lark exchange rate. PRIME earns its price growth on mainnet over the last seven
+              days, since the Lark oracle is frozen. The loop earns that on its collateral and pays the HOLLAR
+              borrow rate on its debt. hTokens earn the LP reserve rate plus the pool's stable share at the
+              stable's supply rate. Pool fees and incentives are excluded. Effective APY adds the net result of
+              every swap, liquidity change and loop fill in the last 365 days, marked against the oracle at
+              its block, as a share of NAV.</p>
+          </details>
+        </article>
+        <article id="batch" aria-labelledby="batchTitle" hidden>
+          <div class="row">
+            <h2 id="batchTitle">Batch</h2>
+            <span id="batchState" class="tag" role="status"></span>
+          </div>
+          <div id="batchSteps"></div>
+          <p id="batchError" class="notice" role="alert" hidden></p>
+          <div id="batchResult" hidden>
+            <p id="batchNote"></p>
+            <p class="muted" id="batchHash"></p>
+            <details>
+              <summary>Inspect call data</summary>
+              <pre id="batchCall"></pre>
+            </details>
+          </div>
+          <div class="group">
+            <button id="simulate">Simulate batch</button>
+            <a id="batchOpen" class="button" target="_blank" rel="noopener noreferrer" hidden>Copy call and open Hydration ↗</a>
+            <button class="light" id="batchClear">Clear</button>
+          </div>
+        </article>
+        <div class="grid">
+          <article>
+            <div class="row">
+              <h2>Capital allocation</h2>
+              <span class="muted" id="allocationHint">USD equivalent</span>
+            </div>
+            <div id="allocation"></div>
+            <div class="bucket">
+              <div class="row">
+                <label for="bucket">Facilitator debt</label>
+                <span id="debt"></span>
+              </div>
+              <progress value="0" max="1" id="bucket"></progress>
+              <small id="room"></small>
+            </div>
+          </article>
+          <article class="recommend">
+            <div class="row">
+              <h2 id="agentTitle">Agent proposal</h2>
+              <span id="mode" class="tag">Waiting</span>
+            </div>
+            <div id="suggestion"></div>
+            <button id="reviewSpot" hidden>Review Alice’s call ↗</button>
+            <button id="review" hidden>Review multisig call ↗</button>
+          </article>
+          <article>
+            <div class="row">
+              <h2>Independent pauser</h2>
+              <span id="watch" class="tag">Offline</span>
+            </div>
+            <div id="pauses"></div>
+            <p id="incident"></p>
+          </article>
+          <article class="mandate">
+            <div class="row">
+              <h2>Strategy mandate</h2>
+              <span class="tag" id="policyStatus">Waiting</span>
+            </div>
+            <h3 id="title"></h3>
+            <p id="summary"></p>
+            <button class="sky" data-tab="strategy">Manage permissions <span aria-hidden="true">→</span></button>
+          </article>
+        </div>
+      </section>
+      <section id="strategy" hidden aria-label="Strategy">
+        <article>
+          <div class="row">
+          <h2>Multisig execution policy</h2>
+            <button class="light" id="reload">Reset draft</button>
+          </div>
+          <p>Choose which actions the agent can execute automatically. The rest require multisig approval.</p>
+          <div id="rules"></div>
+          <details>
+            <summary>Edit strategy JSON</summary>
+            <textarea id="editor" spellcheck="false" aria-label="Strategy JSON"></textarea>
+          </details>
+          <div class="group">
+            <button id="validate">Validate draft</button>
+            <button class="light" id="download">Download policy</button>
+          </div>
+          <pre id="preview" aria-live="polite"></pre>
+        </article>
+        <article>
+          <h2>Multisig actions</h2>
+          <p>Review and sign the mandate hash in the manager multisig. Load the same policy in the manager bot before granting scope.</p>
+          <p class="notice">
+            Adopting a mandate clears existing delegations. The contract checks batches, amounts and cooldowns. The bot checks market conditions.
+          </p>
+          <div class="group">
+            <button class="sky" data-kind="adopt">Adopt mandate</button>
+            <button class="light" data-kind="delegate">Grant scope</button>
+            <button class="danger" data-kind="revoke">Revoke operator</button>
+          </div>
+        </article>
+        <article>
+          <h2>On-chain permissions</h2>
+          <div id="roles"></div>
+        </article>
+      </section>
+      <section id="activity" hidden aria-label="Activity">
+        <article>
+          <div class="row">
+            <h2>Executed batches</h2>
+            <span class="muted">Last 30 observed</span>
+          </div>
+          <div id="history"></div>
+        </article>
+        <article>
+          <h2>Pauser observations</h2>
+          <pre id="alerts"></pre>
+        </article>
+      </section>
+      <footer id="footer"></footer>
+    </main>
+    <dialog id="composer" aria-labelledby="composerTitle">
+      <form method="dialog"><button class="icon" aria-label="Close">✕</button></form>
+      <p id="composerSource" class="eyebrow"></p>
+      <h2 id="composerTitle"></h2>
+      <form id="composerForm">
+        <fieldset id="choices"><legend>Action</legend><div></div></fieldset>
+        <div id="amountField">
+          <div class="row"><label for="amount" id="amountLabel">Amount</label><span class="muted" id="available"></span></div>
+          <div class="amount">
+            <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+            <span id="unit"></span>
+            <button type="button" class="light" data-share="50">Half</button>
+            <button type="button" class="light" data-share="100">Max</button>
+          </div>
+        </div>
+        <div id="sliderField" hidden>
+          <div class="row"><label for="slider" id="sliderLabel"></label><output id="sliderValue" for="slider"></output></div>
+          <input type="range" id="slider" />
+        </div>
+        <p id="composerNote"></p>
+        <p id="composerError" class="notice" role="alert" hidden></p>
+        <button id="addStep">Add to batch</button>
+      </form>
+    </dialog>
+    <dialog id="transaction" aria-labelledby="operation">
+      <form method="dialog"><button class="icon" aria-label="Close">✕</button></form>
+      <p id="txTitle" class="eyebrow">Unsigned transaction</p>
+      <h2 id="operation"></h2>
+      <p id="signNote">
+        Verify the network, manager, vault, amounts and expiry in the multisig before signing.
+      </p>
+      <a id="openApp" target="_blank" rel="noopener noreferrer" hidden>Open in Hydration ↗</a>
+      <pre id="payload"></pre>
+      <div class="group">
+        <button id="copy">Copy calldata</button><button class="light" id="save">Download JSON</button>
+      </div>
+    </dialog>
+  </body>
+</html>

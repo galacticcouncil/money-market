@@ -48,6 +48,55 @@ jobs:
       - name: Run tests
         run: forge test --use 0.8.22 -vvv
 
+  hodlar:
+    name: HODLAR Direct
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      FOUNDRY_PROFILE: hodlar
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Initialize HODLAR and Looper libraries
+        run: >-
+          git submodule update --init --depth 1
+          bil-vault/lib/forge-std
+          bil-vault/lib/openzeppelin-contracts
+          bil-vault/lib/openzeppelin-contracts-v5
+          bil-vault/lib/openzeppelin-contracts-upgradeable-v5
+          looper/lib/solady
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: hodlar-direct/ops/package-lock.json
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09 # v1
+        with:
+          version: v1.5.1
+
+      - name: Check contracts and deployment sizes
+        run: |
+          forge fmt --check hodlar-direct/src hodlar-direct/test hodlar-direct/script
+          forge test -vv
+          forge build --sizes --skip test script
+
+      - name: Test operators, board and launch calls
+        working-directory: hodlar-direct/ops
+        run: |
+          npm ci --ignore-scripts
+          npm test
+
+      - name: Test the Lark BIL maturity keeper
+        working-directory: bil-vault/keeper
+        run: |
+          npm ci --ignore-scripts --omit=dev
+          node --test lark0/maturities.test.mjs
+
   juicer:
     name: Juicer contracts
     runs-on: ubuntu-24.04

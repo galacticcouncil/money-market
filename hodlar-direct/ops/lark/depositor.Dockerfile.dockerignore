@@ -1,0 +1,5 @@
+**
+!ops/package.json
+!ops/package-lock.json
+!ops/hydration.mjs
+!ops/lark/depositor.mjs

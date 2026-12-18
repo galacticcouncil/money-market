@@ -1,0 +1,4 @@
+ops/state*/
+ops/*.local.json
+.env
+.env.*
