@@ -61,6 +61,10 @@ contract FeeForkSource {
     function harvest() external pure returns (uint256) {
         return 0;
     }
+
+    function harvestToken() external view returns (address) {
+        return prime;
+    }
 }
 
 /// @notice real forked aave pool/atoken code with controlled collateral, quotes and swaps;

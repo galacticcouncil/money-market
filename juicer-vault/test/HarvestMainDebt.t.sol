@@ -5,7 +5,7 @@ import {HarvestTest} from "./Harvest.t.sol";
 import {JuicerMainDebt} from "../src/JuicerMainDebt.sol";
 
 contract HarvestMainDebtTest is HarvestTest {
-    function test_ownedIncomePaysBothSwapCostsAndRetainsUnusedAllowance() public {
+    function test_ownedIncomePaysInterestWithoutASecondSwap() public {
         _depositAndRamp();
         JuicerMainDebt buffer = JuicerMainDebt(address(vault.mainDebt()));
         hollarDebt.mint(address(vault), 25e18);
@@ -17,11 +17,11 @@ contract HarvestMainDebtTest is HarvestTest {
         eth.approve(address(vault), 1e18);
         uint256 shares = vault.deposit(1e18, newcomer);
         vm.stopPrank();
-        // Both PRIME->collateral and collateral->HOLLAR have real friction.
+        // the HOLLAR -> collateral sale has real friction; interest needs no sale at all
         swapper.setHaircut(60);
         harvester.harvest(new uint256[](0));
-        assertEq(buffer.interestOf(0), 0, "sufficient fresh yield pays interest after execution costs");
-        assertGt(buffer.ownedCash(), 0, "the second swap can leave unused slippage allowance");
+        assertEq(buffer.interestOf(0), 0, "fresh HOLLAR pays the interest");
+        assertEq(buffer.ownedCash(), 0, "exactly the interest: no padded sale, no parked allowance");
         vault.sync();
         assertLe(vault.convertToAssets(shares) + vault.yieldAccounting().earnedAssets(newcomer), 1e18 + 1e9,
             "unused servicing allowance stays with earlier reward owners");
@@ -35,13 +35,13 @@ contract HarvestMainDebtTest is HarvestTest {
         uint256 debt = hollarDebt.balanceOf(address(vault));
         uint256 assets = vault.totalAssets();
         hollarDebt.mint(address(vault), 100e18);
-        prime.mint(address(harvester), 3_000e6);
+        hollar.mint(address(harvester), 3_000e18);
         harvester.harvest(new uint256[](0));
-        assertEq(fees.claimableProtocolFees(address(eth)), 0.05e18,
-            "fee remains based on gross harvested collateral, before Main interest");
+        assertApproxEqAbs(fees.claimableProtocolFees(address(eth)), 0.05e18, 1,
+            "fee remains based on the gross harvest, before Main interest");
         assertEq(hollarDebt.balanceOf(address(vault)), debt);
         assertEq(buffer.interestOf(0), 0);
-        assertLt(buffer.ownedCash(), 2e18, "only swap rounding/slippage surplus, no cash target");
+        assertEq(buffer.ownedCash(), cash, "the interest is paid exactly, no cash target");
         uint256 compoundedUsd = (vault.totalAssets() - assets) * 3000;
         assertApproxEqAbs(compoundedUsd + 100e18 + buffer.ownedCash() - cash, 2_850e18, 3000);
         assertEq(eth.allowance(address(vault), address(buffer)), 0);
@@ -54,7 +54,7 @@ contract HarvestMainDebtTest is HarvestTest {
         JuicerMainDebt buffer = JuicerMainDebt(address(vault.mainDebt()));
         uint256 assets = vault.totalAssets();
         hollarDebt.mint(address(vault), 1_000e18);
-        prime.mint(address(harvester), 30e6);
+        hollar.mint(address(harvester), 30e18);
         harvester.harvest(new uint256[](0));
         assertEq(vault.totalAssets(), assets);
         assertGt(buffer.interestOf(0), 0);

@@ -39,6 +39,9 @@ interface ISubLoop is ILeveragedLoop {
     ///         and an in-flight aPRIME sale still counted as collateral. `healthFactor` stays aave's.
     function effectiveHealthFactor() external view returns (uint256);
 
+    /// @notice The token `harvestFor` pays the harvester.
+    function harvestToken() external view returns (address);
+
     /// @notice Settle the in-flight intent from balance deltas.
     /// @return outcome 0 nothing in flight, 1 waiting, 2 filled, 3 input returned
     function reconcile() external returns (uint8 outcome);

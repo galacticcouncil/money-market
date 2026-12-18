@@ -44,6 +44,11 @@ interface IExitHeadroom {
 
 interface IReserveLedger {
     function protocolReserve() external view returns (uint256);
+    function sourceFees(uint256 key) external view returns (uint256 yieldRemaining, uint256 feeRemaining);
+}
+
+interface IHarvestSource {
+    function harvester() external view returns (address);
 }
 
 interface ICompoundVault is IMainDebtVault {
@@ -320,6 +325,15 @@ contract CompoundLogic {
         emit Rebalanced(ltv, v.hollarDebtToken().balanceOf(address(this)) / 1e10 * 10_000 / value8);
     }
 
+    struct Cut {
+        bool hollar; // HOLLAR in: split, fee and Main interest settled in HOLLAR before the sale
+        bool charged;
+        uint256 reward;
+        uint256 service;
+        uint256 fee;
+        uint256 sold;
+    }
+
     function compound(address tokenIn, uint256 amountIn, uint256 minimum, bytes calldata route) external returns (uint256 reward, uint256 serviceRemainder) {
         if (amountIn == 0) revert ZeroAmount();
         ICompoundVault v = ICompoundVault(address(this));
@@ -327,58 +341,133 @@ contract CompoundLogic {
         IMainDebt buffer = v.mainDebt();
         if (address(controller) == address(0) || address(buffer) == address(0)) revert ZeroAddress();
         IERC20 collateral = v.collateral();
-        ISwapper swapper = v.swapper();
-        IAavePool pool = v.pool();
         uint256 collateralBefore = collateral.balanceOf(address(this));
         uint256 inputBefore = IERC20(tokenIn).balanceOf(address(this));
         IERC20(tokenIn).safeTransferFrom(msg.sender, address(this), amountIn);
         if (IERC20(tokenIn).balanceOf(address(this)) != inputBefore + amountIn) revert PrincipalShortfall();
-        uint256 fairOut = controller.quoteCollateral(address(this), tokenIn, amountIn);
-        uint256 floor = fairOut * (10_000 - v.compoundSlippageBps()) / 10_000;
-        if (minimum < floor) minimum = floor;
-        ExecutionController control = v.executionController();
-        if (address(control) != address(0)) minimum = Math.max(minimum,
-            control.consume(tokenIn, address(collateral), amountIn, fairOut));
-        if (tokenIn != address(collateral)) {
-            IERC20(tokenIn).forceApprove(address(swapper), amountIn);
-            swapper.sell(tokenIn, address(collateral), amountIn, minimum, route);
-            IERC20(tokenIn).forceApprove(address(swapper), 0);
-            if (IERC20(tokenIn).balanceOf(address(this)) != inputBefore) revert PrincipalShortfall();
+        Cut memory cut;
+        cut.sold = amountIn;
+        if (tokenIn == address(v.hollar())) {
+            _serviceFromHollar(v, controller, buffer, cut);
+            minimum = Math.mulDiv(minimum, cut.sold, amountIn, Math.Rounding.Up);
         }
-        uint256 out = collateral.balanceOf(address(this)) - collateralBefore;
-        if (address(control) != address(0)) control.record(tokenIn, address(collateral), out);
-        if (out == 0 || out < minimum) revert PrincipalShortfall();
+        uint256 out = cut.sold == 0 ? 0 : _sell(v, controller, tokenIn, cut.sold, minimum, route, collateralBefore);
+        if (tokenIn != address(collateral) && IERC20(tokenIn).balanceOf(address(this)) != inputBefore) {
+            revert PrincipalShortfall();
+        }
         collateral.forceApprove(address(controller), out);
-        uint256 service;
-        if (v.yieldAccounting().harvestUnits() != 0) {
-            uint256 fee;
-            (reward, service, fee) = v.yieldAccounting().splitHarvest(out);
+        uint256 fee;
+        if (cut.hollar) {
+            // each part keeps its HOLLAR value at the fill
+            if (out != 0) {
+                fee = Math.mulDiv(out, cut.fee, cut.sold);
+                reward = Math.mulDiv(out, cut.reward, cut.sold);
+            }
+            if (cut.charged && out != 0) controller.collectHarvestFee(out, fee, msg.sender);
+        } else if (v.yieldAccounting().harvestUnits() != 0) {
+            (reward,, fee) = v.yieldAccounting().splitHarvest(out);
             controller.collectHarvestFee(out, fee, msg.sender);
         } else {
-            service = out - controller.collectFee(out, msg.sender);
+            fee = controller.collectFee(out, msg.sender);
         }
         collateral.forceApprove(address(controller), 0);
-        // execution costs beyond the servicing slice come from this harvest's reward fund,
-        // never from previously funded user collateral
-        uint256 cashBefore = buffer.activeFunds();
-        uint256 fresh = reward + service;
-        collateral.forceApprove(address(buffer), fresh);
-        out = buffer.harvest(fresh);
-        uint256 spent = fresh - out;
-        uint256 rewardSpent = spent > service ? spent - service : 0;
-        reward = Math.min(reward, out);
+        out -= fee;
+        if (!cut.hollar) (out, reward) = _serviceFromCollateral(v, buffer, out, reward);
         serviceRemainder = out - reward;
-        uint256 cashAfter = buffer.activeFunds();
-        if (rewardSpent != 0 && cashAfter > cashBefore) {
-            v.yieldAccounting().retainServicingSurplus(Math.min(cashAfter - cashBefore, buffer.quoteHollar(rewardSpent)));
-        }
-        collateral.forceApprove(address(buffer), 0);
         if (out != 0) {
+            IAavePool pool = v.pool();
             collateral.forceApprove(address(pool), out);
             pool.supply(address(collateral), out, address(this), 0);
             collateral.forceApprove(address(pool), 0);
         }
         if (collateral.balanceOf(address(this)) != collateralBefore) revert PrincipalShortfall();
         emit Harvested(out);
+    }
+
+    function _sell(ICompoundVault v, IJuicerFeeController controller, address tokenIn, uint256 amountIn,
+        uint256 minimum, bytes calldata route, uint256 collateralBefore) private returns (uint256 out)
+    {
+        address collateral = address(v.collateral());
+        uint256 fairOut = controller.quoteCollateral(address(this), tokenIn, amountIn);
+        uint256 floor = fairOut * (10_000 - v.compoundSlippageBps()) / 10_000;
+        if (minimum < floor) minimum = floor;
+        ExecutionController control = v.executionController();
+        if (address(control) != address(0)) minimum = Math.max(minimum,
+            control.consume(tokenIn, collateral, amountIn, fairOut));
+        if (tokenIn != collateral) {
+            ISwapper swapper = v.swapper();
+            IERC20(tokenIn).forceApprove(address(swapper), amountIn);
+            swapper.sell(tokenIn, collateral, amountIn, minimum, route);
+            IERC20(tokenIn).forceApprove(address(swapper), 0);
+        }
+        out = IERC20(collateral).balanceOf(address(this)) - collateralBefore;
+        if (address(control) != address(0)) control.record(tokenIn, collateral, out);
+        if (out == 0 || out < minimum) revert PrincipalShortfall();
+    }
+
+    /// @dev execution costs beyond the servicing slice come from this harvest's reward fund,
+    /// never from previously funded user collateral
+    function _serviceFromCollateral(ICompoundVault v, IMainDebt buffer, uint256 fresh, uint256 reward)
+        private returns (uint256 out, uint256)
+    {
+        IERC20 collateral = v.collateral();
+        uint256 cashBefore = buffer.activeFunds();
+        collateral.forceApprove(address(buffer), fresh);
+        out = buffer.harvest(fresh);
+        collateral.forceApprove(address(buffer), 0);
+        uint256 spent = fresh - out;
+        uint256 service = fresh - reward;
+        if (spent > service) _retain(v, buffer, cashBefore, buffer.quoteHollar(spent - service));
+        return (out, Math.min(reward, out));
+    }
+
+    /// @dev the fee and the reward/service split are taken in HOLLAR value, then Main interest is paid
+    /// from service and then reward with no collateral round trip; the sale keeps the lane minimum and
+    /// interest that leaves waits for the next harvest
+    function _serviceFromHollar(ICompoundVault v, IJuicerFeeController controller, IMainDebt buffer, Cut memory cut)
+        private
+    {
+        uint256 amountIn = cut.sold;
+        cut.hollar = true;
+        cut.charged = v.yieldAccounting().harvestUnits() != 0;
+        if (cut.charged) {
+            (cut.reward, cut.service, cut.fee) = v.yieldAccounting().splitHarvest(amountIn);
+        } else {
+            // as collectFee: only the harvester's cut pays the fee
+            cut.charged = msg.sender == IHarvestSource(address(v.yieldSource())).harvester();
+            if (cut.charged) cut.fee = Math.mulDiv(amountIn, controller.protocolFeeBps(address(this)), BPS);
+            cut.service = amountIn - cut.fee;
+        }
+        IERC20 hollar = v.hollar();
+        uint256 spend = Math.min(_interestDue(buffer), cut.reward + cut.service);
+        ExecutionController control = v.executionController();
+        if (address(control) != address(0)) {
+            (, uint128 least,) = control.limits(control.lane(address(this), address(hollar), address(v.collateral())));
+            spend = Math.min(spend, amountIn > least ? amountIn - least : 0);
+        }
+        uint256 cashBefore = buffer.activeFunds();
+        hollar.forceApprove(address(buffer), spend);
+        buffer.repay(0, 0, spend);
+        hollar.forceApprove(address(buffer), 0);
+        if (spend > cut.service) {
+            _retain(v, buffer, cashBefore, spend - cut.service);
+            cut.reward -= spend - cut.service;
+        }
+        cut.sold = amountIn - spend;
+    }
+
+    /// @dev a reward-funded servicing surplus left as active cash goes back to the fund's unit owners
+    function _retain(ICompoundVault v, IMainDebt buffer, uint256 cashBefore, uint256 rewardSpent) private {
+        uint256 cashAfter = buffer.activeFunds();
+        if (cashAfter > cashBefore) v.yieldAccounting().retainServicingSurplus(Math.min(cashAfter - cashBefore, rewardSpent));
+    }
+
+    /// @dev Main interest the active cohort's spendable cash does not cover, as its harvest computes it
+    function _interestDue(IMainDebt buffer) private view returns (uint256) {
+        (uint256 debt, uint256 principal, uint256 cash) = buffer.activePosition();
+        (, uint256 held) = IReserveLedger(address(buffer)).sourceFees(0);
+        cash -= Math.min(cash, held);
+        uint256 interest = debt > principal ? debt - principal : 0;
+        return interest > cash ? interest - cash : 0;
     }
 }

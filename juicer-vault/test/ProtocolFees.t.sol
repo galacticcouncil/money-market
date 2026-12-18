@@ -18,9 +18,10 @@ contract ProtocolFeesTest is HarvestTest {
     address constant TREASURY = address(0xFEE);
     address constant STRANGER = address(0xABCD);
 
+    /// @dev a gift parked with the harvester, in HOLLAR; amounts read as PRIME units at the same $1
     function _park(uint256 amount) internal {
         _depositAndRamp();
-        prime.mint(address(harvester), amount);
+        hollar.mint(address(harvester), amount * 1e12);
     }
 
     function _harvest() internal {
@@ -83,8 +84,8 @@ contract ProtocolFeesTest is HarvestTest {
         assertEq(aEth.balanceOf(address(fees)), 0);
         assertEq(prime.balanceOf(address(fees)), 0);
         assertEq(hollarDebt.balanceOf(address(vault)), beforeDebt);
-        assertEq(prime.allowance(address(vault), address(swapper)), 0);
-        assertEq(prime.allowance(address(harvester), address(vault)), 0);
+        assertEq(hollar.allowance(address(vault), address(swapper)), 0);
+        assertEq(hollar.allowance(address(harvester), address(vault)), 0);
         assertEq(eth.allowance(address(vault), address(fees)), 0);
         assertEq(eth.allowance(address(vault), address(pool)), 0);
     }
@@ -230,7 +231,7 @@ contract ProtocolFeesTest is HarvestTest {
         assertEq(fees.feeRecipient(), TREASURY);
         assertEq(eth.balanceOf(TREASURY), amount);
         token.setCallback(address(0), "");
-        prime.mint(address(harvester), 3_000e6);
+        hollar.mint(address(harvester), 3_000e18);
         _harvest();
         token.setCallback(address(fees), abi.encodeCall(fees.claimProtocolFees, (address(eth))));
         fees.claimProtocolFees(address(eth));
@@ -263,7 +264,7 @@ contract ProtocolFeesTest is HarvestTest {
         minimum[0] = 1e18 + 1;
         vm.expectRevert();
         harvester.harvest(minimum);
-        assertEq(prime.balanceOf(address(harvester)), 3_000e6);
+        assertEq(hollar.balanceOf(address(harvester)) / 1e12, 3_000e6);
         assertEq(fees.claimableProtocolFees(address(eth)), 0);
         assertEq(aEth.balanceOf(address(vault)), 1e18);
     }
@@ -307,7 +308,7 @@ contract ProtocolFeesTest is HarvestTest {
         vault.setSwapper(address(lying));
         vm.expectRevert(CollateralVault.PrincipalShortfall.selector);
         _harvest();
-        assertEq(prime.balanceOf(address(harvester)), 3_000e6);
+        assertEq(hollar.balanceOf(address(harvester)) / 1e12, 3_000e6);
     }
 
     function test_missingOrMismatchedWiringFailsClosed() public {
@@ -315,7 +316,7 @@ contract ProtocolFeesTest is HarvestTest {
         vault.setFeeController(address(1));
         vm.expectRevert(JuicerFeeController.InvalidBinding.selector);
         _harvest();
-        assertEq(prime.balanceOf(address(harvester)), 3_000e6);
+        assertEq(hollar.balanceOf(address(harvester)) / 1e12, 3_000e6);
         Harvester unwired = Harvester(Artifacts.harvester(address(loop), address(prime), address(this)));
         vm.expectRevert(Harvester.FeeControllerUnset.selector);
         unwired.harvest(new uint256[](0));
@@ -325,14 +326,15 @@ contract ProtocolFeesTest is HarvestTest {
         _park(6_000e6);
         CollateralVault second = _secondVault();
         fees.setProtocolFeeBps(address(second), 1_000);
-        uint256 giftFirst = 6_000e6 * loop.sharesOf(address(vault)) / loop.totalShares();
+        uint256 giftFirst = 6_000e18 * loop.sharesOf(address(vault)) / loop.totalShares();
         // Harvest assigns the final vault the cumulative-rounding remainder so every donated
-        // PRIME unit keeps an owner instead of leaving shared-asset dust behind.
-        uint256 giftSecond = 6_000e6 - giftFirst;
-        uint256 grossFirst = giftFirst * 1e12 / 3_000;
-        uint256 grossSecond = giftSecond * 1e12 / 3_000;
-        uint256 feeFirst = grossFirst * 500 / 10_000;
-        uint256 feeSecond = grossSecond * 1_000 / 10_000;
+        // HOLLAR unit keeps an owner instead of leaving shared-asset dust behind.
+        uint256 giftSecond = 6_000e18 - giftFirst;
+        uint256 grossFirst = giftFirst / 3_000;
+        uint256 grossSecond = giftSecond / 3_000;
+        // the fee is taken in HOLLAR value, then carried through the sale
+        uint256 feeFirst = grossFirst * (giftFirst * 500 / 10_000) / giftFirst;
+        uint256 feeSecond = grossSecond * (giftSecond * 1_000 / 10_000) / giftSecond;
         _harvest();
         assertEq(fees.protocolFeeBps(address(vault)), 500);
         assertEq(fees.protocolFeeBps(address(second)), 1_000);
@@ -355,7 +357,7 @@ contract ProtocolFeesTest is HarvestTest {
         _harvest();
         assertEq(fees.protocolFeeBps(address(second)), 500);
         assertEq(fees.claimableProtocolFees(address(eth)), 0);
-        assertEq(prime.balanceOf(address(harvester)), 6_000e6);
+        assertEq(hollar.balanceOf(address(harvester)) / 1e12, 6_000e6);
         assertEq(aEth.balanceOf(address(vault)), 1e18);
     }
 
@@ -384,7 +386,7 @@ contract ProtocolFeesTest is HarvestTest {
         );
         vm.expectRevert(JuicerFeeController.TransferMismatch.selector);
         _harvest();
-        assertEq(prime.balanceOf(address(harvester)), 3_000e6);
+        assertEq(hollar.balanceOf(address(harvester)) / 1e12, 3_000e6);
         assertEq(fees.claimableProtocolFees(address(eth)), 0);
         assertEq(eth.balanceOf(address(fees)), 0);
     }
@@ -403,7 +405,7 @@ contract ProtocolFeesTest is HarvestTest {
         vm.prank(STRANGER);
         vm.expectRevert(SubLoop.NotHarvester.selector);
         loop.harvest();
-        assertEq(prime.balanceOf(address(harvester)), 0);
+        assertEq(hollar.balanceOf(address(harvester)) / 1e12, 0);
         _harvest();
         assertGt(fees.claimableProtocolFees(address(eth)), 0);
     }
@@ -421,7 +423,7 @@ contract ProtocolFeesTest is HarvestTest {
         uint256 reserve = vault.roundingReserve();
         (, , , , , , uint256 settled, , ) = vault.redemptions(request);
         assertGt(settled, 0);
-        prime.mint(address(harvester), 3_000e6);
+        hollar.mint(address(harvester), 3_000e18);
         _harvest();
         assertEq(eth.balanceOf(address(vault)), idle);
         assertEq(vault.roundingReserve(), reserve);

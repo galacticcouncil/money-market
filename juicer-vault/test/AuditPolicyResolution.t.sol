@@ -139,7 +139,7 @@ contract ParkedGiftOwnershipTest is MultiVaultFlowTest {
     bytes32 internal constant SERVICE_ETH = keccak256("service-eth");
     bytes32 internal constant SERVICE_BTC = keccak256("service-btc");
     bytes32 internal constant QUOTED_HASH = keccak256("quoted block");
-    uint256 internal constant DONATION = 1_000e6;
+    uint256 internal constant DONATION = 1_000e18;
     address internal constant ATTACKER = address(0xA77AC4);
     ExecutionController internal control;
 
@@ -164,15 +164,15 @@ contract ParkedGiftOwnershipTest is MultiVaultFlowTest {
         control = new ExecutionController(address(this), 60, 5);
         vm.roll(100);
         vm.setBlockhash(99, QUOTED_HASH);
-        control.configureBudget(HARVEST, address(prime), 5_000e6, 1e6);
+        control.configureBudget(HARVEST, address(hollar), 5_000e18, 1e18);
         control.configureBudget(SERVICE_ETH, address(eth), 1e18, 1e15);
         control.configureBudget(SERVICE_BTC, address(tbtc), 1e17, 1e14);
-        control.configureLimit(address(ethVault), address(prime), address(eth), HARVEST, 10_000, 1_000e6);
-        control.configureLimit(address(tbtcVault), address(prime), address(tbtc), HARVEST, 10_000, 1_000e6);
+        control.configureLimit(address(ethVault), address(hollar), address(eth), HARVEST, 1e16, 1_000e18);
+        control.configureLimit(address(tbtcVault), address(hollar), address(tbtc), HARVEST, 1e16, 1_000e18);
         control.configureLimit(address(ethVault.mainDebt()), address(eth), address(hollar), SERVICE_ETH, 1e12, 2e16);
         control.configureLimit(address(tbtcVault.mainDebt()), address(tbtc), address(hollar), SERVICE_BTC, 1e10, 1e15);
-        control.configurePrice(control.lane(address(ethVault), address(prime), address(eth)), 10, false);
-        control.configurePrice(control.lane(address(tbtcVault), address(prime), address(tbtc)), 10, false);
+        control.configurePrice(control.lane(address(ethVault), address(hollar), address(eth)), 10, false);
+        control.configurePrice(control.lane(address(tbtcVault), address(hollar), address(tbtc)), 10, false);
         control.configureAction(address(harvester), Harvester.harvest.selector, true);
         harvester.setExecutionController(address(control));
         ethVault.setExecutionController(address(control));
@@ -195,12 +195,12 @@ contract ParkedGiftOwnershipTest is MultiVaultFlowTest {
         uint256 cursor;
         if (quoteEth) {
             quotes[cursor++] = ExecutionController.Quote(
-                control.lane(address(ethVault), address(prime), address(eth)), DONATION, 1
+                control.lane(address(ethVault), address(hollar), address(eth)), DONATION, 1
             );
         }
         if (quoteBtc) {
             quotes[cursor] = ExecutionController.Quote(
-                control.lane(address(tbtcVault), address(prime), address(tbtc)), DONATION, 1
+                control.lane(address(tbtcVault), address(hollar), address(tbtc)), DONATION, 1
             );
         }
         vm.prank(ATTACKER);
@@ -217,7 +217,7 @@ contract ParkedGiftOwnershipTest is MultiVaultFlowTest {
     function test_unquotedVaultKeepsItsAssignedGiftAcrossRounds() public {
         _positions();
         _enableExecutionControl();
-        prime.mint(address(harvester), DONATION);
+        hollar.mint(address(harvester), DONATION);
         uint256 ethGift = _share(DONATION, address(ethVault));
         uint256 ethAssets = ethVault.totalAssets();
 
@@ -227,7 +227,7 @@ contract ParkedGiftOwnershipTest is MultiVaultFlowTest {
         assertEq(harvester.parkedGiftOf(address(ethVault)), ethGift,
             "its original gift share remains owned across later rounds");
         assertEq(harvester.totalParkedGifts(), ethGift);
-        assertEq(prime.balanceOf(address(harvester)), ethGift);
+        assertEq(hollar.balanceOf(address(harvester)), ethGift);
         vm.expectRevert(Harvester.OutstandingGift.selector);
         harvester.removeVault(address(ethVault));
 
@@ -235,6 +235,6 @@ contract ParkedGiftOwnershipTest is MultiVaultFlowTest {
         assertGt(ethVault.totalAssets(), ethAssets, "an honest quote realizes the owned gift");
         assertEq(harvester.parkedGiftOf(address(ethVault)), 0);
         assertEq(harvester.totalParkedGifts(), 0);
-        assertEq(prime.balanceOf(address(harvester)), 0);
+        assertEq(hollar.balanceOf(address(harvester)), 0);
     }
 }

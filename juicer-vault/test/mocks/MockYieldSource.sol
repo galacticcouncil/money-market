@@ -63,6 +63,7 @@ contract MockYieldSource is IYieldSource {
 
     function harvestCapacity() external pure returns (uint256) { return 0; }
     function harvestFor(address, uint256) external pure returns (uint256, uint256) { return (0, 0); }
+    function harvestToken() external view returns (address) { return address(hollar); }
 
     function pullFreed() external returns (uint256 hollarSent) {
         hollarSent = _freed[msg.sender] * pullBps / 10_000;

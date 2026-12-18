@@ -27,15 +27,15 @@ contract ReviewFindingsTest is HarvestTest {
         vm.roll(100);
         vm.setBlockhash(99, QUOTED_HASH);
         control.configureBudget(ENTRY, address(hollar), 5000e18, 1e18);
-        control.configureBudget(HARVEST, address(prime), 150e6, 1e6);
+        control.configureBudget(HARVEST, address(hollar), 150e18, 1e18);
         control.configureBudget(SERVICE, address(eth), 1e18, 1e15);
         control.configureBudget(UNWIND, address(aPrime), 5000e6, 1e6);
         control.configureLimit(address(loop), address(hollar), address(aPrime), ENTRY, 10e18, 2500e18);
-        control.configureLimit(address(vault), address(prime), address(eth), HARVEST, 1e6, 100e6);
+        control.configureLimit(address(vault), address(hollar), address(eth), HARVEST, 1e18, 100e18);
         control.configureLimit(address(vault.mainDebt()), address(eth), address(hollar), SERVICE, 1, 1e18);
         control.configureLimit(address(loop), address(aPrime), address(hollar), UNWIND, 1, 2500e6);
         control.configurePrice(control.lane(address(loop), address(hollar), address(aPrime)), 10, false);
-        control.configurePrice(control.lane(address(vault), address(prime), address(eth)), 10, false);
+        control.configurePrice(control.lane(address(vault), address(hollar), address(eth)), 10, false);
         control.configurePrice(control.lane(address(vault.mainDebt()), address(eth), address(hollar)), 10, false);
         control.configurePrice(control.lane(address(loop), address(aPrime), address(hollar)), 10, true);
         control.configureAction(address(vault), CollateralVault.rebalance.selector, true);
@@ -47,11 +47,41 @@ contract ReviewFindingsTest is HarvestTest {
         harvester.setExecutionController(address(control));
     }
 
+    /// @dev as the keeper quotes a harvest: the HOLLAR legs at the surplus and a standing quote on every
+    /// configured servicing lane without a fill (an unconfigured lane stays blocked)
     function _quotes(address target, bytes memory data) private returns (ExecutionController.Quote[] memory quotes) {
-        (, ExecutionController.Trade[] memory fills) = control.preview(target, data);
-        quotes = new ExecutionController.Quote[](fills.length);
-        for (uint256 i; i < fills.length; ++i)
-            quotes[i] = ExecutionController.Quote(fills[i].lane, fills[i].amountIn, fills[i].amountOut * 9998 / 10000);
+        (bytes memory result, ExecutionController.Trade[] memory fills) = control.preview(target, data);
+        bool harvest = target == address(harvester);
+        uint256 n = harvest ? harvester.vaultCount() : 0;
+        bytes32[] memory service = new bytes32[](n);
+        uint128[] memory least = new uint128[](n);
+        uint256 extra;
+        for (uint256 j; j < n; ++j) {
+            CollateralVault v = CollateralVault(harvester.vaults(j));
+            service[j] = control.lane(address(v.mainDebt()), address(eth), address(hollar));
+            (, least[j],) = control.limits(service[j]);
+            for (uint256 i; i < fills.length; ++i) if (fills[i].lane == service[j]) least[j] = 0;
+            if (least[j] != 0) ++extra;
+        }
+        uint256 sold;
+        for (uint256 i; i < fills.length; ++i) {
+            bool servicing;
+            for (uint256 j; j < n; ++j) if (fills[i].lane == service[j]) servicing = true;
+            if (!servicing) sold += fills[i].amountIn;
+        }
+        uint256 surplus = harvest ? abi.decode(result, (uint256)) : 0;
+        quotes = new ExecutionController.Quote[](fills.length + extra);
+        for (uint256 i; i < fills.length; ++i) {
+            (uint256 amountIn, uint256 minOut) = (fills[i].amountIn, fills[i].amountOut * 9998 / 10000);
+            bool servicing;
+            for (uint256 j; j < n; ++j) if (fills[i].lane == service[j]) servicing = true;
+            if (!servicing && surplus > sold) (amountIn, minOut) = (amountIn * surplus / sold, minOut * surplus / sold);
+            quotes[i] = ExecutionController.Quote(fills[i].lane, amountIn, minOut);
+        }
+        uint256 k = fills.length;
+        for (uint256 j; j < n; ++j) {
+            if (least[j] != 0) quotes[k++] = ExecutionController.Quote(service[j], least[j], uint256(least[j]) * 3000);
+        }
     }
 
     function _execute(address target, bytes memory data) private returns (bytes memory) {
@@ -99,25 +129,25 @@ contract ReviewFindingsTest is HarvestTest {
         hollarDebt.mint(address(second), 1e18);
         _enable();
         second.setExecutionController(address(control));
-        control.configureLimit(address(second), address(prime), address(eth), HARVEST, 1e6, 100e6);
-        control.configurePrice(control.lane(address(second), address(prime), address(eth)), 10, false);
+        control.configureLimit(address(second), address(hollar), address(eth), HARVEST, 1e18, 100e18);
+        control.configurePrice(control.lane(address(second), address(hollar), address(eth)), 10, false);
         vm.warp(block.timestamp + 2 hours);
     }
 
-    // interest below the service lane minimum must not revert the harvest
-    function test_reviewSubMinimumServiceSellsTheLaneMinimum() public {
+    // interest below the service lane minimum is paid from the harvest's HOLLAR, with no minimum sale
+    function test_reviewSubMinimumInterestIsPaidFromHollar() public {
         _depositAndRamp();
         aPrime.mint(address(loop), aPrime.balanceOf(address(loop)) / 10);
         hollarDebt.mint(address(vault), 1e18);
         _enable();
-        // about three dollars of ETH: one HOLLAR of interest needs a third of it
+        // about three dollars of ETH: the old path sold all of it for one HOLLAR of interest
         control.configureLimit(address(vault.mainDebt()), address(eth), address(hollar), SERVICE, 1e15, 1e18);
         uint256 harvested = abi.decode(
             _execute(address(harvester), abi.encodeCall(Harvester.harvest, (new uint256[](1)))), (uint256));
         assertGt(harvested, 0);
         assertEq(_ledger(vault).interestOf(0), 0, "interest serviced");
         (,, uint256 cash) = _ledger(vault).activePosition();
-        assertGt(cash, 1e18, "the minimum sale's surplus stays as active cash");
+        assertEq(cash, 0, "exactly the interest: no surplus parked as active cash");
     }
 
     // one vault's closed service lane must not roll back every vault's harvest
@@ -133,7 +163,7 @@ contract ReviewFindingsTest is HarvestTest {
     // a parked donation cannot route around the skipped vault's lane either
     function test_reviewDonationCannotForceABlockedServiceSale() public {
         CollateralVault second = _twoVaultsWithoutService();
-        prime.mint(address(harvester), 20e6);
+        hollar.mint(address(harvester), 20e18);
         _execute(address(harvester), abi.encodeCall(Harvester.harvest, (new uint256[](2))));
         assertEq(_ledger(second).interestOf(0), 1e18);
         assertEq(_ledger(vault).interestOf(0), 0);
