@@ -1,0 +1,46 @@
+HOLLAR harvest rehearsal: two chopsticks forks of wss://hdx.tarn.hydration.cloud at #18165000, spec 465, the d3a1d40 code live
+fixtures: storage-funded public dev keys (deployer whitelisted as mainnet's is), compressed referendum periods; no stableswap share
+or aToken minted (launch-rehearsal.mjs prepare with JUICER_LAUNCH_VAULTS=TBTC funds base assets only)
+loop at the fork block: HF 1.0562 (floor 1.05), principal 34,581.54, harvestCapacity 185.58 shares (~190 HOLLAR), no unwind, no intent;
+jETH Main interest 1.4531 HOLLAR with no active cash, jBTC weight 0; protocol fee 6,900 bps on both vaults
+
+fork A, the live path (old Harvester 0x91454e38b5eC11f3E9D6c23ca631e0F65388daF9, PRIME):
+harvest through ExecutionController.execute at #18165002, quotes = preview fills less 2 bps: tx 0x4e11869cc7676e9cae3f0456175316b26966773cb38c4e3be6231d7678c173b4, gas 5,465,032
+  50 PRIME (lane max, $53.82 at the oracle) withdrawn from the loop: aPRIME 199,599.3271 → 199,549.3272, debt unchanged, HF 1.0562 → 1.0560
+  sale 43 → 4200: 50.000000 PRIME → 0.037962518613821011 GIGAETH, oracle 0.038209953656467993: 64.75 bps under
+  interest sale 4200 → 222: 0.001042225984067552 GIGAETH → 1.469823775418327559 HOLLAR (12.68 bps over the oracle; 1% padded need)
+  jETH: interest 1.4531 → 0, Main cash +0.0165 HOLLAR (the padding), fee +0.026194137843536497 GIGAETH, assets +0.010726154786216962 GIGAETH
+
+fork B, the proposal:
+deploy (harvest-hollar-deploy.mjs --fork, dev key 0x02484cb50AAC86Eae85610D6f4Bf026f30f6627D), runtime = build outside immutables:
+  CompoundLogic 0x74feD763FbE911634B02C139A10820c9d9fdF9BD #18165002 gas 8,274,162, 22,495 bytes
+  CollateralVault impl 0x59A16b1f90ADf6546e58e3FeBefd9D04f6481a65 #18165003 gas 9,039,102, 24,469 bytes, bound to that CompoundLogic
+  SubLoop impl 0xa8198Dde8A87b3d7f68bb9438c3d666531650e11 #18165004 gas 8,257,692, 22,334 bytes, bound to the live SubLoopLogic 0xD5F73480BF41cCe2b5ebA7f21D967bd63595DFF4
+  Harvester 0x5A4201be6fAf03E90254b1C53bdF8a2E4564Eb5E #18165005 gas 3,866,790, (loop, PRIME, HOLLAR, governance)
+proposal (harvest-hollar-proposal.sh): 0xf161f71e61079f4fa855e88ca801f4ba0f35907675ea45f316874ca96fa722b5, 3,641 bytes, one batch of 19 calls,
+  18.67% ref / 27.16% proof of the scheduler's weight; upgradeTo simulated as governance, upgradeToAndCall(impl, 0x) reverts in simulation
+  [upgrade] subLoop.upgradeTo(SubLoop impl), jETH.upgradeTo(vault impl), jBTC.upgradeTo(vault impl)
+  [custody] duster.whitelistAccount(Harvester)
+  [wire] subLoop.setHarvester, harvester.setFeeController(fees), fees.registerVault(jETH, harvester), harvester.addVault(jETH),
+         fees.registerVault(jBTC, harvester), harvester.addVault(jBTC)
+  [execution] configureBudget(harvest-hollar, 1,000 HOLLAR, 1/s), configurePacing(60 s), configureLimit(harvest-hollar-ETH/BTC, 0.01..50 HOLLAR),
+         configurePrice(both, 100 bps), configureAction(harvester, harvest(uint256[])), harvester.setExecutionController(controller)
+  [retire] configureAction(old harvester, harvest(uint256[]), false); it held no PRIME and no parked gifts
+whitelist (whitelist-proposal.mjs): TC motion 4 of 7; whitelisted_caller preimage 0xe192b111d690473b5eb4478a39e716989351a4033515b90a6e8a5c134d098d05 (3,643 bytes)
+enact (launch-rehearsal.mjs enact --whitelist): referendum 480 approved #18165011, enacted #18165311: evm executed 18, failed 0, failures 0,
+  7.9% ref / 7.5% proof; clean True
+check (harvest-hollar-rehearsal.mjs check): loop and both vaults on the new implementations, loop logic unchanged; of slots 0..480 only the
+  loop's harvester (355) moved, no vault slot; fee bindings validate the new harvester; old harvester's entrypoint off; HOLLAR lanes 0.01..50, 100 bps
+
+harvest through ExecutionController.execute at #18165312, the keeper's quoting (HOLLAR leg at the surplus, standing servicing quote):
+  tx 0x15f1e1f9a182454817c5cd6dc9fb1d251c8262fac21cfd5396a8039fbde25f93, gas 3,612,279
+  50 HOLLAR (lane max) borrowed: aPRIME 199,599.3768 → 199,599.3770 (unchanged), debt +50.0002, HF 1.0562 → 1.0559; the borrow also settled the
+  loop's unburned HOLLAR discount, so its Aave equity fell by 49.47, not 50
+  jETH interest 1.5168 → 0 paid in HOLLAR, Main cash +0, no collateral → HOLLAR sale
+  sale 222 → 4200: 48.482958462210102098 HOLLAR → 0.034169921991727217 GIGAETH, oracle 0.034422017642705120: 73.23 bps under
+  jETH: fee +0.024314982957020861 GIGAETH, assets +0.009854939034706356 GIGAETH
+
+per dollar harvested, at the oracle: A loses 0.35 of 53.82 (65 bps) on the sale and still owes the loop its 50 PRIME back; B loses 0.35 of 50
+(70 bps) and keeps the PRIME. dry-run quotes on fork B: re-buying 53.82 HOLLAR of aPRIME (the ramp's entry route) costs 10.7 bps, so A's
+round trip is ~75 bps against B's 70; the PRIME → HOLLAR leg A sold through was 8.7 bps over the PRIME oracle at this block, which is why
+A's collateral sale looks cheaper than B's HOLLAR → GIGAETH leg (75 bps on a 50 HOLLAR quote)

@@ -421,6 +421,8 @@ export const LAUNCH = {
   unwind: { capacity: utils.parseUnits("25000", 6), refill: utils.parseUnits("10", 6), minimum: BigNumber.from(10000), maximum: utils.parseUnits("2500", 6) },
   // PRIME 6dp, one budget for every vault's harvest
   harvest: { capacity: utils.parseUnits("1000", 6), refill: utils.parseUnits("1", 6), minimum: BigNumber.from(10000), maximum: utils.parseUnits("50", 6) },
+  // the same lanes once the loop pays in HOLLAR (18dp), unit for unit: PRIME trades near $1.08
+  harvestHollar: { capacity: utils.parseUnits("1000", 18), refill: utils.parseUnits("1", 18), minimum: utils.parseUnits("0.01", 18), maximum: utils.parseUnits("50", 18) },
   // collateral sold for Main interest, by asset id: tBTC and GIGAETH (18dp), $50 to $80 a trade
   service: {
     1000765: { capacity: utils.parseUnits("0.1", 18), refill: BigNumber.from(10).pow(14), minimum: BigNumber.from(10).pow(10), maximum: BigNumber.from(10).pow(15) },
@@ -446,7 +448,7 @@ export const LAUNCH = {
 };
 export type Size = { capacity: BigNumberish; refill: BigNumberish; minimum: BigNumberish; maximum: BigNumberish };
 export type PolicySpec = { pacing: number; primeShortfallBps: number; collateralShortfallBps: number;
-  entry: Size; unwind: Size; harvest: Size; service: Record<number, Size> };
+  entry: Size; unwind: Size; harvest: Size; harvestHollar?: Size; service: Record<number, Size> };
 export type Policy = {
   maxQuoteAge: number; maxQuoteBlocks: number;
   budgets: { name: string; group: string; token: string; capacity: string; refillPerSecond: string; minIntervalSeconds: number }[];
@@ -467,7 +469,7 @@ const controlAllI = new utils.Interface([
 const bindI = new utils.Interface(["function setExecutionController(address)"]);
 
 /// budgets, lanes, prices and quote entrypoints as verify-readiness reads them (JUICER_EXECUTION_POLICY)
-export function executionPolicy(a: { subLoop: string; harvester: string; hollar: string; prime: string; aPrime: string; vaults: LaunchVault[] },
+export function executionPolicy(a: { subLoop: string; harvester: string; hollar: string; prime: string; aPrime: string; harvestToken?: string; vaults: LaunchVault[] },
   spec: PolicySpec, quotes = { age: 60, blocks: 5 }): Policy {
   for (const bps of [spec.primeShortfallBps, spec.collateralShortfallBps]) {
     if (!(Number.isInteger(bps) && bps >= 0 && bps < 10000)) throw new Error(`shortfall ${bps} bps out of range`);
@@ -485,6 +487,12 @@ export function executionPolicy(a: { subLoop: string; harvester: string; hollar:
   budget("entry", a.hollar, spec.entry);
   budget("unwind", a.aPrime, spec.unwind);
   budget("harvest", a.prime, spec.harvest);
+  // a harvester paid in HOLLAR sells it straight into each collateral; the PRIME lanes stay for the record
+  const hollarHarvest = !!a.harvestToken && a.harvestToken.toLowerCase() === a.hollar.toLowerCase();
+  if (hollarHarvest) {
+    if (!spec.harvestHollar) throw new Error("a HOLLAR harvester needs harvestHollar lane sizes");
+    budget("harvest-hollar", a.hollar, spec.harvestHollar);
+  }
   limit("entry", "entry", a.subLoop, a.hollar, a.aPrime, spec.entry, spec.primeShortfallBps);
   // only the source's repayment may bypass pacing and the budget
   limit("unwind", "unwind", a.subLoop, a.aPrime, a.hollar, spec.unwind, spec.primeShortfallBps, true);
@@ -493,6 +501,7 @@ export function executionPolicy(a: { subLoop: string; harvester: string; hollar:
     if (!service) throw new Error(`no servicing lane size for collateral ${v.assetId}`);
     budget(`service-${v.key}`, v.collateral, service);
     limit(`harvest-${v.key}`, "harvest", v.address, a.prime, v.collateral, spec.harvest, spec.collateralShortfallBps);
+    if (hollarHarvest) limit(`harvest-hollar-${v.key}`, "harvest-hollar", v.address, a.hollar, v.collateral, spec.harvestHollar!, spec.collateralShortfallBps);
     limit(`service-${v.key}`, `service-${v.key}`, v.address, v.collateral, a.hollar, service, spec.collateralShortfallBps);
     limit(`service-ledger-${v.key}`, `service-${v.key}`, v.mainDebt, v.collateral, a.hollar, service, spec.collateralShortfallBps);
   }
