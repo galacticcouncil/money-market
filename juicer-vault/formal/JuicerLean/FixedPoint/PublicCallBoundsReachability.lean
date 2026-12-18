@@ -218,10 +218,10 @@ theorem harvestAll_callBounds (s : State) (minimum : Nat) (h : PublicCallBounds 
     OnSuccess (fun result : State × Nat => PublicCallBounds result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
   have hn := checkpoint_callBounds s zeroId zeroId h
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     PublicCallBounds (checkpoint s zeroId zeroId) minimum hn
     (harvestFunding_callBounds (checkpoint s zeroId zeroId) (harvestBurn (checkpoint s zeroId zeroId)) hn)
-    compoundFunds_callBounds (fun _ hx => hx)
+    compoundHollar_callBounds (fun _ hx => hx)
 
 theorem raw_compound_callBounds (s : State) (caller a b n : Nat) (h : PublicCallBounds s) :
     OnSuccess (fun result : State × Nat => PublicCallBounds result.1) (rawRunCall s ⟨24, caller, a, b, n⟩) := by

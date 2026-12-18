@@ -40,34 +40,32 @@ theorem harvestFunding_public (s : State) (burned : Nat) (h : PublicInvariant s)
 theorem lastHarvest_public (s : State) (time : Nat) (h : PublicInvariant s) :
     PublicInvariant { s with lastHarvest := time } := h
 
-def harvestProgram (available : State → Nat) (value quote : State → Nat → Nat)
+def harvestProgram (available : State → Nat) (value : State → Nat → Nat)
     (splitter : Nat → Nat → Nat → Nat → Nat → Nat × Nat × Nat)
-    (operation : State → Nat → Nat → Nat → Nat → Except Nat State)
+    (operation : State → Nat → Nat → Nat → Nat → Nat → Except Nat State)
     (input : State) (minimum : Nat) : Result := do
   let mut s := input
   let burned := min (available s) s.held
   if burned == 0 then return (s,0)
   let amount := value s burned
-  let fair := quote s amount
-  let out := fair*(10000-s.haircut)/10000
-  if out < max minimum (fair*9900/10000) then throw 26
-  if out == 0 then throw 28
+  if amount == 0 then throw 28
   let slice := harvestSlice (available s) s.book.source s.book.protocol burned
-  let (reward,service,feeAmount) := splitter out burned slice.1 slice.2 s.feeBps
+  let (reward,service,feeAmount) := splitter amount burned slice.1 slice.2 s.feeBps
   s := harvestFundState s burned amount slice
-  s ← operation s out reward service feeAmount
+  s ← operation s minimum amount reward service feeAmount
   return ({ s with lastHarvest := s.time },amount)
 
-theorem harvestProgram_preserves (available : State → Nat) (value quote : State → Nat → Nat)
+theorem harvestProgram_preserves (available : State → Nat) (value : State → Nat → Nat)
     (splitter : Nat → Nat → Nat → Nat → Nat → Nat × Nat × Nat)
-    (operation : State → Nat → Nat → Nat → Nat → Except Nat State)
+    (operation : State → Nat → Nat → Nat → Nat → Nat → Except Nat State)
     (P : State → Prop) (s : State) (minimum : Nat) (h : P s)
     (hfund : P (harvestFundState s (min (available s) s.held) (value s (min (available s) s.held))
       (harvestSlice (available s) s.book.source s.book.protocol (min (available s) s.held))))
-    (hop : ∀ x out reward service fee, P x → OnSuccess P (operation x out reward service fee))
+    (hop : ∀ x minimum amount reward service fee, P x →
+      OnSuccess P (operation x minimum amount reward service fee))
     (htime : ∀ x, P x → P { x with lastHarvest := x.time }) :
     OnSuccess (fun result : State × Nat => P result.1)
-      (harvestProgram available value quote splitter operation s minimum) := by
+      (harvestProgram available value splitter operation s minimum) := by
   unfold harvestProgram
   simp only [bind,pure,Except.bind,Except.pure]
   split
@@ -76,13 +74,11 @@ theorem harvestProgram_preserves (available : State → Nat) (value quote : Stat
     · trivial
     · split
       · trivial
-      · split
-        · trivial
-        · rename_i next heq
-          exact htime next (onSuccess_of_eq (hop _ _ _ _ _ hfund) heq)
+      · rename_i next heq
+        exact htime next (onSuccess_of_eq (hop _ _ _ _ _ _ hfund) heq)
 
 theorem harvestProgram_exact (s : State) (minimum : Nat) :
-    harvestAll s minimum = harvestProgram harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+    harvestAll s minimum = harvestProgram harvestable sourceValue splitHarvest compoundHollar
       (checkpoint s zeroId zeroId) minimum := by rfl
 
 
@@ -97,10 +93,10 @@ theorem harvestAll_public (s : State) (minimum : Nat) (h : PublicInvariant s)
     (hm : PublicMetadata s) (hb : HarvestBound s) :
     OnSuccess (fun result : State × Nat => PublicInvariant result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     PublicInvariant (checkpoint s zeroId zeroId) minimum (checkpoint_public s zeroId zeroId h hm)
     (harvestFunding_public _ _ (checkpoint_public s zeroId zeroId h hm) hb)
-    compoundFunds_public (fun next hn => lastHarvest_public next next.time hn)
+    compoundHollar_public (fun next hn => lastHarvest_public next next.time hn)
 
 theorem raw_harvest_public (s : State) (caller a b n : Nat) (h : PublicInvariant s)
     (hm : PublicMetadata s) (hb : HarvestBound s) :

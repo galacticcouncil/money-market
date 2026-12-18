@@ -291,15 +291,21 @@ contract MultiVaultFlowTest is Test {
             "synth covers accrued ETH Main debt"
         );
 
-        // harvest skims gross prime yield minus the loop's borrow cost
+        // harvest skims gross prime yield minus the loop's borrow cost, in borrowed HOLLAR: a year's yield
+        // landing on a loop at its deploy floor outruns the borrow room, and the rest waits in the loop
         uint256 retained8 = loop.executionCostReserve() / 1e10;
         uint256 expectedLoopNet8 =
             (loopColl8 * PRIME_APY_BPS - loopDebt8 * BORROW_APY_BPS) / 10_000 - retained8;
         uint256 primeBefore = aPrime.balanceOf(address(loop));
+        uint256 debtBefore = hollarDebt.balanceOf(address(loop));
         harvester.harvest(new uint256[](2));
-        uint256 surplusPrime = primeBefore - aPrime.balanceOf(address(loop)); // PRIME 6dp
-        assertApproxEqRel(surplusPrime * 100, expectedLoopNet8, 0.01e18,
-            "skim = gross - loop borrow cost - retained execution yield");
+        assertEq(aPrime.balanceOf(address(loop)), primeBefore, "the PRIME stays");
+        uint256 skim8 = (hollarDebt.balanceOf(address(loop)) - debtBefore) / 1e10;
+        uint256 residual8 = loop.totalEquity() - (loop.principalEquity() + loop.executionCostReserve()) / 1e10;
+        assertApproxEqRel(skim8 + residual8, expectedLoopNet8, 0.01e18,
+            "skim + what waits = gross - loop borrow cost - retained execution yield");
+        assertApproxEqRel(loop.healthFactor(), loop.deployHfFloor(), 1e15, "the borrow room binds");
+        assertGt(skim8 * 10, expectedLoopNet8 * 6, "most of it in one harvest");
 
         // net per deposit applies the protocol fee before subtracting main interest
         uint256 spreadBps = PRIME_APY_BPS - BORROW_APY_BPS; // 210
@@ -308,14 +314,14 @@ contract MultiVaultFlowTest is Test {
         // main interest is paid before compounding; don't deduct it twice
         uint256 ethNetUsd8 = ethGainUsd8;
         uint256 ethModel8 = (3_000e8 * 7_500 / 10_000) * loopLevWad / 1e18 * spreadBps / 10_000;
-        ethModel8 = (ethModel8 + ethMainInt / 1e10 - retained8 * 2250 / 7050)
+        ethModel8 = ((ethModel8 - retained8 * 2250 / 7050) * skim8 / expectedLoopNet8 + ethMainInt / 1e10)
             * 9_500 / 10_000 - ethMainInt / 1e10;
         assertApproxEqRel(ethNetUsd8, ethModel8, 0.02e18, "ETH net after harvest fee and Main interest");
         // tBTC: deposit $6000 at 80%
         uint256 tbtcGainUsd8 = (aTbtc.balanceOf(address(tbtcVault)) - 0.1e18) * 60_000 / 1e10;
         uint256 tbtcNetUsd8 = tbtcGainUsd8;
         uint256 tbtcModel8 = (6_000e8 * 8_000 / 10_000) * loopLevWad / 1e18 * spreadBps / 10_000;
-        tbtcModel8 = (tbtcModel8 + tbtcMainInt / 1e10 - retained8 * 4800 / 7050)
+        tbtcModel8 = ((tbtcModel8 - retained8 * 4800 / 7050) * skim8 / expectedLoopNet8 + tbtcMainInt / 1e10)
             * 9_500 / 10_000 - tbtcMainInt / 1e10;
         assertApproxEqRel(tbtcNetUsd8, tbtcModel8, 0.02e18, "tBTC net after harvest fee and Main interest");
 

@@ -17,7 +17,7 @@ async function cycle(overrides: Record<string, bigint | boolean | string> = {}, 
   const keeper = Object.create(JuicerLooper.prototype) as any;
   Object.assign(keeper, { cycle: previousCycle, subLoop: LOOP, vaults: multiple ? [VAULT, OTHER] : [VAULT], harvester: harvest ? OTHER : '', pool: '' });
   const state: Record<string, bigint | boolean | string> = {
-    effectiveHealthFactor: TARGET, targetHf: TARGET, unwindTargetEquity: 0n,
+    effectiveHealthFactor: TARGET, targetHf: TARGET, unwindTargetEquity: 0n, harvester: OTHER,
     deleverDebtTarget: 0n, paused: false, emergencyPaused: false, vaultPaused: false,
     queueHead: 0n, queueTail: 0n, queueUnwind: 0n, unwindEligibleAt: 100n,
     deleverTarget: 0n, reinvestAssets: 0n, availableHollar: 0n, mainDebt: OTHER, pendingSourceAccounting: false,

@@ -25,7 +25,10 @@ contract Harvester is AccessControl, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     ISubLoop public immutable subLoop;
-    IERC20 public immutable prime; // the token SubLoop.harvest returns
+    /// @notice the loop's PRIME, which the fee controller's binding check reads
+    IERC20 public immutable prime;
+    /// @notice the token SubLoop.harvestFor pays and gifts are parked in
+    IERC20 public immutable harvestToken;
     address[] public vaults;
     mapping(address => bool) public isRegistered;
     IJuicerFeeController public feeController;
@@ -34,7 +37,7 @@ contract Harvester is AccessControl, ReentrancyGuard {
     mapping(address => uint256) public parkedGiftOf;
     uint256 public totalParkedGifts;
 
-    event HarvestRun(uint256 surplusPrime);
+    event HarvestRun(uint256 surplus);
     event DeLeverRun();
     event VaultAdded(address indexed vault);
     event VaultRemoved(address indexed vault);
@@ -48,11 +51,14 @@ contract Harvester is AccessControl, ReentrancyGuard {
     error OutstandingGift();
     event ExecutionControllerSet(address indexed controller);
 
-    constructor(address _subLoop, address _prime, address admin) {
-        if (_subLoop == address(0) || _prime == address(0) || admin == address(0)) revert ZeroAddress();
+    constructor(address _subLoop, address _prime, address _harvestToken, address admin) {
+        if (_subLoop == address(0) || _prime == address(0) || _harvestToken == address(0) || admin == address(0)) {
+            revert ZeroAddress();
+        }
         lastHarvestAt = block.timestamp;
         subLoop = ISubLoop(_subLoop);
         prime = IERC20(_prime);
+        harvestToken = IERC20(_harvestToken);
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
     }
 
@@ -89,7 +95,7 @@ contract Harvester is AccessControl, ReentrancyGuard {
     }
 
     function harvestable() external view returns (bool) {
-        return prime.balanceOf(address(this)) != 0 || subLoop.harvestCapacity() != 0;
+        return harvestToken.balanceOf(address(this)) != 0 || subLoop.harvestCapacity() != 0;
     }
 
     function setFeeController(address controller) external onlyRole(DEFAULT_ADMIN_ROLE) nonReentrant {
@@ -106,7 +112,7 @@ contract Harvester is AccessControl, ReentrancyGuard {
 
     function _fit(address vault, uint256 amount) private view returns (uint256) {
         if (address(executionController) == address(0)) return amount;
-        return executionController.fit(vault, address(prime), ICompoundable(vault).collateral(), amount);
+        return executionController.fit(vault, address(harvestToken), ICompoundable(vault).collateral(), amount);
     }
 
     /// @notice realize each vault's owned loop carry and compound its cut into its collateral.
@@ -114,6 +120,7 @@ contract Harvester is AccessControl, ReentrancyGuard {
     function harvest(uint256[] calldata minOuts) external nonReentrant returns (uint256 surplus) {
         IJuicerFeeController controller = feeController;
         if (address(controller) == address(0)) revert FeeControllerUnset();
+        if (subLoop.harvestToken() != address(harvestToken)) revert HarvestConfigurationChanged();
         // settle a landed fill before weights are read, not inside a vault's harvestFor
         subLoop.reconcile();
         uint256 version = controller.configurationVersion();
@@ -133,7 +140,7 @@ contract Harvester is AccessControl, ReentrancyGuard {
         }
         require(registeredShares == total, "vault set incomplete");
         uint256 capacity = Math.min(totalWeight, subLoop.harvestCapacity());
-        uint256 donated = prime.balanceOf(address(this));
+        uint256 donated = harvestToken.balanceOf(address(this));
         if (donated < totalParkedGifts) revert HarvestConfigurationChanged();
         uint256 freshGift = donated - totalParkedGifts;
         if (total != 0 && freshGift != 0) {
@@ -175,16 +182,16 @@ contract Harvester is AccessControl, ReentrancyGuard {
             uint256 yieldMinimum = amount == 0 ? 0 : Math.mulDiv(minimum, amount, amount + gift, Math.Rounding.Up);
             controller.validateVault(v, address(this));
             if (amount != 0) {
-                prime.forceApprove(v, amount);
-                ICompoundable(v).compound(address(prime), amount, yieldMinimum, "");
-                prime.forceApprove(v, 0);
+                harvestToken.forceApprove(v, amount);
+                ICompoundable(v).compound(address(harvestToken), amount, yieldMinimum, "");
+                harvestToken.forceApprove(v, 0);
             }
             if (gift != 0) {
                 parkedGiftOf[v] -= gift;
                 totalParkedGifts -= gift;
-                prime.forceApprove(v, gift);
-                ICompoundable(v).compound(address(prime), gift, minimum - yieldMinimum, "");
-                prime.forceApprove(v, 0);
+                harvestToken.forceApprove(v, gift);
+                ICompoundable(v).compound(address(harvestToken), gift, minimum - yieldMinimum, "");
+                harvestToken.forceApprove(v, 0);
                 surplus += gift;
             }
         }

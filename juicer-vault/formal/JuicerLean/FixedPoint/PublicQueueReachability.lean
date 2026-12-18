@@ -224,10 +224,10 @@ theorem harvestAll_queue (s : State) (minimum : Nat) (h : QueueBacking s) :
     OnSuccess (fun result : State × Nat => QueueBacking result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
   have hn := checkpoint_queue s zeroId zeroId h
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     QueueBacking (checkpoint s zeroId zeroId) minimum hn
     (harvestFunding_queue (checkpoint s zeroId zeroId) (harvestBurn (checkpoint s zeroId zeroId)) hn)
-    compoundFunds_queue (fun _ hx => hx)
+    compoundHollar_queue (fun _ hx => hx)
 
 theorem raw_compound_queue (s : State) (caller a b n : Nat) (h : QueueBacking s) :
     OnSuccess (fun result : State × Nat => QueueBacking result.1) (rawRunCall s ⟨24, caller, a, b, n⟩) := by

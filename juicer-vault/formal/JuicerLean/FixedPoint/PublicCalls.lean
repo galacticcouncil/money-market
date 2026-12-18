@@ -417,19 +417,66 @@ def harvestFundState (s : State) (burned amount : Nat) (slice : Nat × Nat) : St
     held := s.held - burned, sourceCash := s.sourceCash - amount,
     book := { s.book with source := s.book.source - slice.1, protocol := s.book.protocol - slice.2 } }
 
+def addPositionCash (s : State) (amount : Nat) : State :=
+  let next := setPosition s 0 { position s 0 with cash := (position s 0).cash + amount }
+  { next with ownedCash := next.ownedCash + amount }
+
+def reserveRewardState (s : State) (value : Nat) : State :=
+  let v := allocationInput s
+  let added := min (allocationAvailable v - s.book.source - s.book.protocol) (value * s.held / v.equity)
+  { s with
+    book := { s.book with source := s.book.source + added },
+    basis := s.basis - min (added * v.equity / s.held) (s.basis - v.required) }
+
+def fundCollateral (s : State) (minted returned feeAmount : Nat) : State :=
+  let next := setWallet s fundId (wallet s fundId + minted)
+  { next with
+    supply := next.supply + minted, assets := next.assets + returned,
+    supplied := next.supplied + returned, reinvest := next.reinvest + returned,
+    feesCollateral := next.feesCollateral + feeAmount }
+
+-- a HOLLAR harvest (CompoundLogic's HOLLAR path): Main interest the active cash leaves unpaid comes out of
+-- service, then reward, with no collateral round trip; the harness binds no execution lane minimum
+def hollarSpend (s : State) (reward service : Nat) : Nat :=
+  min (mainDebtOf s.debt s.mainUnits (position s 0) - (position s 0).principal - spendable s 0) (reward + service)
+
+-- MainDebt.repay(0, 0, spend): the HOLLAR joins active cash, which pays interest; the ledger burns no synthetic
+def hollarRepay (s : State) (spend : Nat) : State :=
+  { (pay (addPositionCash s spend) 0 0).1 with synth := s.synth }
+
+def hollarRetain (s : State) (rewardSpent cashBefore : Nat) : State :=
+  if rewardSpent != 0 && cashBefore < spendable s 0 then
+    reserveRewardState s (min (spendable s 0 - cashBefore) rewardSpent) else s
+
+-- only the rest is sold; the fee and each holder part keep their HOLLAR value at the fill
+def hollarSale (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat) : Except Nat State :=
+  let sold := amount - spend
+  if sold == 0 then .ok s else
+  let fair := quoteCollateral s sold
+  let out := fair * (10000 - s.haircut) / 10000
+  if out < max (ceilDiv (minimum * sold) amount) (fair * 9900 / 10000) then .error 26
+  else if out == 0 then .error 28
+  else
+    let feeOut := out * feeAmount / sold
+    let rewardOut := out * (reward - rewardSpent) / sold
+    let returned := out - feeOut
+    .ok (fundCollateral s (rewardOut * activeSupply s / (activeAssets s + (returned - rewardOut))) returned feeOut)
+
+def compoundHollar (s : State) (minimum amount reward service feeAmount : Nat) : Except Nat State :=
+  let spend := hollarSpend s reward service
+  hollarSale (hollarRetain (hollarRepay s spend) (spend - service) (spendable s 0))
+    minimum amount spend reward (spend - service) feeAmount
+
 def harvestAll (s : State) (minimum : Nat) : Except Nat (State × Nat) := do
   let mut s := checkpoint s zeroId zeroId
   let burned := harvestBurn s
   if burned == 0 then return (s, 0)
   let amount := sourceValue s burned
-  let fair := quoteCollateral s amount
-  let out := fair * (10000 - s.haircut) / 10000
-  if out < max minimum (fair * 9900 / 10000) then throw 26
-  if out == 0 then throw 28
+  if amount == 0 then throw 28
   let slice := harvestSlice (harvestable s) s.book.source s.book.protocol burned
-  let (reward, service, feeAmount) := splitHarvest out burned slice.1 slice.2 s.feeBps
+  let (reward, service, feeAmount) := splitHarvest amount burned slice.1 slice.2 s.feeBps
   s := harvestFundState s burned amount slice
-  s ← compoundFunds s out reward service feeAmount
+  s ← compoundHollar s minimum amount reward service feeAmount
   return ({ s with lastHarvest := s.time }, amount)
 
 def maintainPegState (s : State) : State × Nat :=

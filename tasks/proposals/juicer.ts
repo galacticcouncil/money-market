@@ -265,8 +265,11 @@ task(
   type Item = { step: string; label: string; tx?: any; evm?: { to: string; data: string; gas: number } };
   const items: Item[] = [];
   let step = "";
-  const sub = (label: string, tx: any) => { console.log(`[${step}] ${label}`); items.push({ step, label, tx }); };
-  const evm = (label: string, to: string, data: string, gas = 500_000) => { console.log(`[${step}] ${label}`); items.push({ step, label, evm: { to, data, gas } }); };
+  // JUICER_STEPS narrows the referendum to those steps; the others are still read and checked, never proposed
+  const onlySteps = list(process.env.JUICER_STEPS);
+  const proposing = () => !onlySteps.length || onlySteps.includes(step);
+  const sub = (label: string, tx: any) => { if (!proposing()) return; console.log(`[${step}] ${label}`); items.push({ step, label, tx }); };
+  const evm = (label: string, to: string, data: string, gas = 500_000) => { if (!proposing()) return; console.log(`[${step}] ${label}`); items.push({ step, label, evm: { to, data, gas } }); };
   const plan = (calls: { to: string; data: string; label: string; gas?: number }[]) => calls.forEach((c) => evm(c.label, c.to, c.data, c.gas));
   const iface = (sigs: string[]) => new utils.Interface(sigs);
   const accessI = iface(["function grantRole(bytes32,address)"]);
@@ -625,15 +628,31 @@ task(
   // ═════ execution: budgets, lanes and prices, quote entrypoints, then every consumer bound ═════
   step = "execution";
   const quotes = await at(controller, ["function maxQuoteAge() view returns (uint64)", "function maxQuoteBlocks() view returns (uint64)"]);
-  const policy = executionPolicy({ subLoop, harvester, hollar, prime, aPrime, vaults: rows.map((r) => ({ address: r.address, mainDebt: r.mainDebt, collateral: r.asset, assetId: r.assetId, key: r.key })) }, {
+  // a harvester without harvestToken() is paid in PRIME; one paid in HOLLAR gets HOLLAR → collateral lanes too
+  const harvestToken = await (await at(harvester, ["function harvestToken() view returns (address)"])).harvestToken().catch(() => prime);
+  const policy = executionPolicy({ subLoop, harvester, hollar, prime, aPrime, harvestToken, vaults: rows.map((r) => ({ address: r.address, mainDebt: r.mainDebt, collateral: r.asset, assetId: r.assetId, key: r.key })) }, {
     pacing: LAUNCH.pacing, primeShortfallBps: ROUTE_SLIPPAGE_PPM / 100,
     collateralShortfallBps: envNumber("JUICER_COLLATERAL_SHORTFALL_BPS", LAUNCH.collateralShortfallBps),
-    entry: LAUNCH.entry, unwind: LAUNCH.unwind, harvest: LAUNCH.harvest, service: LAUNCH.service,
+    entry: LAUNCH.entry, unwind: LAUNCH.unwind, harvest: LAUNCH.harvest, harvestHollar: LAUNCH.harvestHollar, service: LAUNCH.service,
   }, { age: Number(await quotes.maxQuoteAge()), blocks: Number(await quotes.maxQuoteBlocks()) });
   if (policy.limits.some((l) => l.name.startsWith("harvest") && l.maxShortfallBps > COMPOUND_SLIPPAGE_BPS)) {
     throw new Error("the vaults' compound floor must permit the harvest lanes' shortfall");
   }
   plan(executionCalls(await readExecution(hre.ethers.provider, controller, policy), policy));
+
+  // ═════ retire: JUICER_RETIRE_HARVESTER, the harvester this one replaces, loses its quote entrypoint ═════
+  // it holds no funds: its parked gifts and any donation would be stranded, so the plan refuses while it has some
+  step = "retire";
+  const retired = addressEnv("JUICER_RETIRE_HARVESTER");
+  if (retired && !same(retired, harvester)) {
+    const old = await at(retired, ["function totalParkedGifts() view returns (uint256)", "function prime() view returns (address)"]);
+    const [gifts, held] = [await old.totalParkedGifts(), await (await at(await old.prime(), ["function balanceOf(address) view returns (uint256)"])).balanceOf(retired)];
+    if (!gifts.isZero() || !held.isZero()) throw new Error(`${retired} still holds ${held} PRIME (${gifts} parked as gifts): harvest it before retiring it`);
+    const action = iface(["function configureAction(address,bytes4,bool)"]), selector = utils.id("harvest(uint256[])").slice(0, 10);
+    if (await (await at(controller, ["function actions(address,bytes4) view returns (bool)"])).actions(retired, selector)) {
+      evm(`controller.configureAction(${retired}, harvest(uint256[]), false)`, controller, action.encodeFunctionData("configureAction", [retired, selector, false]));
+    }
+  }
 
   // ═════ discount: deployed with the rest against the synthetic's predicted aToken; installed, vaults and the loop enrolled ═════
   step = "discount";

@@ -43,6 +43,8 @@ test('operator-funded gas cannot suppress a price-safe harvest and needs no gas 
   const reads: string[] = [];
   keeper.read = async (_abi: unknown, _address: string, method: string, args?: string[]) => {
     reads.push(method);
+    // a harvester from before harvestToken(): paid in the loop's PRIME
+    if (method === 'harvestToken') throw Object.assign(new Error('reverted'), {cause: {name: 'ContractFunctionRevertedError'}});
     if (method === 'prime' || method === 'ADDRESSES_PROVIDER' || method === 'getPriceOracle') return VAULT;
     if (method === 'getAssetPrice') {
       if (args?.[0] === VAULT) return 100000000n;
@@ -55,10 +57,10 @@ test('operator-funded gas cannot suppress a price-safe harvest and needs no gas 
   };
   try {
     CONFIG.SPONSORED_GAS = true;
-    assert.equal(await keeper.harvestWorthwhile(10000000n, 10n ** 18n, 101n), true);
+    assert.equal(await keeper.harvestWorthwhile(10000000n, 10n ** 18n, 101n, VAULT), true);
     assert.equal(reads.filter(r => r === 'getAssetPrice').length, 1);
     CONFIG.SPONSORED_GAS = false;
-    assert.equal(await keeper.harvestWorthwhile(10000000n, 10n ** 18n, 101n), false);
+    assert.equal(await keeper.harvestWorthwhile(10000000n, 10n ** 18n, 101n, VAULT), false);
   } finally { CONFIG.SPONSORED_GAS = previous; }
 });
 

@@ -246,6 +246,36 @@ theorem compoundFunds_activeFeeSafe (s : State) (out reward service feeAmount : 
   exact compoundFinish_activeFeeSafe _ _ _ _ _ _ _ _
     (activeFeeSafe_synth (pay next 0 0).1 s.synth (pay_activeFeeSafe next 0 0 hn))
 
+theorem addPositionCash_activeFeeSafe (s : State) (amount : Nat) (h : ActiveFeeSafe s) :
+    ActiveFeeSafe (addPositionCash s amount) :=
+  h
+
+theorem hollarRepay_activeFeeSafe (s : State) (spend : Nat) (h : ActiveFeeSafe s) : ActiveFeeSafe (hollarRepay s spend) :=
+  activeFeeSafe_synth _ s.synth (pay_activeFeeSafe _ 0 0 (addPositionCash_activeFeeSafe s spend h))
+
+theorem hollarRetain_activeFeeSafe (s : State) (rewardSpent cashBefore : Nat) (h : ActiveFeeSafe s) :
+    ActiveFeeSafe (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_activeFeeSafe s _ h
+  · exact h
+
+theorem hollarSale_activeFeeSafe (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : ActiveFeeSafe s) : OnSuccess ActiveFeeSafe (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · exact fundCollateral_activeFeeSafe s _ _ _ h
+
+theorem compoundHollar_activeFeeSafe (s : State) (minimum amount reward service feeAmount : Nat) (h : ActiveFeeSafe s) :
+    OnSuccess ActiveFeeSafe (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_activeFeeSafe _ _ _ _ _ _ _ (hollarRetain_activeFeeSafe _ _ _ (hollarRepay_activeFeeSafe s _ h))
+
 theorem pushSourceFee_activeFeeSafe (s : State) (f : SourceFee) (h : ActiveFeeSafe s) :
     ActiveFeeSafe { s with sourceFees := s.sourceFees.push f } := by
   refine ⟨by simpa only [Array.size_push] using Nat.succ_pos s.sourceFees.size, ?_⟩

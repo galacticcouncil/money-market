@@ -287,15 +287,29 @@ contract SubLoop is ISubLoop, SubLoopStorage {
         principalEquity -= amount;
     }
 
+    /// @dev the surplus over the reservations, payable from free cash plus a borrow that keeps
+    /// HF at deployHfFloor: coll·lt / (debt + x) ≥ floor
     function _harvestable() private view returns (uint256) {
         uint256 equity = _totalEquity() * 1e10;
         uint256 reserved = principalEquity + unwindTargetEquity + executionCostReserve();
         if (equity <= reserved) return 0;
-        (uint256 coll8, uint256 debt8,,uint256 lt,,) = pool.getUserAccountData(address(this));
-        uint256 protected8 = debt8 == 0 ? 0 : lt == 0 ? coll8
-            : Math.mulDiv(debt8, deployHfFloor * 10_000, WAD * lt, Math.Rounding.Up);
-        uint256 withdrawable = coll8 > protected8 ? (coll8 - protected8) * 1e10 : 0;
-        return Math.min(equity - reserved, withdrawable);
+        (uint256 coll8, uint256 debt8,, uint256 lt,,) = pool.getUserAccountData(address(this));
+        uint256 max8 = Math.mulDiv(coll8, lt * WAD, deployHfFloor * 10_000);
+        uint256 borrowable = max8 > debt8 ? (max8 - debt8) * 1e10 : 0;
+        return Math.min(equity - reserved, _freeHollar() + borrowable);
+    }
+
+    /// @dev cash with no claim on it: vault claims are reserved, and an unwind or a safety de-lever
+    /// spends all of it
+    function _freeHollar() private view returns (uint256) {
+        if (unwindTargetEquity != 0 || deleverDebtTarget != 0) return 0;
+        uint256 cash = hollar.balanceOf(address(this));
+        return cash > reservedFreed ? cash - reservedFreed : 0;
+    }
+
+    /// @inheritdoc ISubLoop
+    function harvestToken() external view override returns (address) {
+        return address(hollar);
     }
 
     function harvestCapacity() public view override returns (uint256) {
@@ -304,8 +318,8 @@ contract SubLoop is ISubLoop, SubLoopStorage {
         return Math.mulDiv(available, _totalShares, _liveEquity18());
     }
 
-    /// @notice Burn only the realized owner's units at the pre-withdrawal NAV.
-    /// The Harvester caps and distributes the batch before the first withdrawal.
+    /// @notice Burn only the realized owner's units at the pre-harvest NAV and pay them in HOLLAR:
+    /// free cash first, then a borrow; the PRIME stays. The Harvester caps and distributes the batch.
     function harvestFor(address vault, uint256 shares)
         external override nonReentrant whenNotPaused whenNotEmergencyPaused settlesIntents
         returns (uint256 amount, uint256 burned)
@@ -316,16 +330,16 @@ contract SubLoop is ISubLoop, SubLoopStorage {
         uint256 equity = _liveEquity18();
         uint256 value = Math.mulDiv(equity, shares, _totalShares);
         value = Math.min(value, _harvestable());
-        (uint256 pHollar, uint256 pPrime) = _oracleRate();
-        amount = Math.mulDiv(value, pHollar, pPrime * 1e12);
+        (uint256 pHollar,) = _oracleRate();
+        amount = Math.mulDiv(value, 1e8, pHollar);
         if (amount == 0) return (0, 0);
-        uint256 actualValue = Math.mulDiv(amount, pPrime * 1e12, pHollar);
-        burned = Math.mulDiv(actualValue, _totalShares, equity, Math.Rounding.Up);
+        burned = Math.mulDiv(Math.mulDiv(amount, pHollar, 1e8), _totalShares, equity, Math.Rounding.Up);
         ISourceYieldVault(vault).burnYieldShares(burned);
         _sharesOf[vault] -= burned;
         _totalShares -= burned;
-        pool.withdraw(address(prime), amount, address(this));
-        prime.safeTransfer(harvester, amount);
+        uint256 free = _freeHollar();
+        if (amount > free) pool.borrow(address(hollar), amount - free, VARIABLE_RATE, 0, address(this));
+        hollar.safeTransfer(harvester, amount);
         emit Harvested(amount);
     }
 
@@ -544,8 +558,8 @@ contract SubLoop is ISubLoop, SubLoopStorage {
     function previewHarvest(uint256 shares) external view override returns (uint256) {
         if (_totalShares == 0) return 0;
         uint256 value = Math.min(Math.mulDiv(_liveEquity18(), shares, _totalShares), _harvestable());
-        (uint256 pHollar, uint256 pPrime) = _oracleRate();
-        return Math.mulDiv(value, pHollar, pPrime * 1e12);
+        (uint256 pHollar,) = _oracleRate();
+        return Math.mulDiv(value, 1e8, pHollar);
     }
 
     function setExecutionController(address controller) external onlyRole(ADMIN_ROLE) {

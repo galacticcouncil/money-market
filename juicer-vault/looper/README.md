@@ -28,7 +28,18 @@ use recent block-bound quotes while retaining their oracle floors.
 
 The keeper also starts eligible withdrawals, repays debt, settles requests,
 maintains synthetic collateral, and harvests. These operations require no keeper
-role; harvest pays the configured harvester, not the caller.
+role; harvest pays the harvester, not the caller.
+
+`HARVESTER_ADDRESS` turns harvesting on. The keeper then harvests through the
+loop's own `harvester()`, read every cycle, so it follows a rewiring without a
+config change; the configured address is used only while that read fails, and a
+mismatch is logged once. The harvest is valued, and its controller lanes quoted,
+in the harvester's `harvestToken()` (HOLLAR); a harvester without that view is
+paid in the loop's PRIME. A HOLLAR harvest pays Main interest before its sale, so
+its harvest legs are quoted at the previewed surplus rather than the sale, and
+each configured servicing lane without a fill gets a standing quote at its
+minimum and the oracle price: inside `execute` an unquoted lane reads as empty,
+and `serviceBlocked` would make a vault with interest due sit the harvest out.
 
 Each submission is simulated. Zero-work results are skipped before estimation,
 so successful no-ops do not become paid transactions. Productive calls are

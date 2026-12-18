@@ -88,7 +88,7 @@ contract DeployMain is Script {
         );
         CollateralVault vault = CollateralVault(address(new ERC1967Proxy(address(vaultImpl), vaultInit)));
 
-        Harvester harvester = new Harvester(address(subLoop), prime, gov);
+        Harvester harvester = new Harvester(address(subLoop), prime, hollar, gov);
 
         vm.stopBroadcast();
 

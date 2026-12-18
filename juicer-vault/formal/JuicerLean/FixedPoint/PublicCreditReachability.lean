@@ -240,10 +240,10 @@ theorem harvestAll_creditReady (s : State) (minimum : Nat) (h : CreditReadyHisto
     OnSuccess (fun result : State × Nat => CreditReadyHistory result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
   have hn := checkpoint_creditReady s zeroId zeroId h
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     CreditReadyHistory (checkpoint s zeroId zeroId) minimum hn
     (harvestFunding_creditReady (checkpoint s zeroId zeroId) (harvestBurn (checkpoint s zeroId zeroId)) hn)
-    compoundFunds_creditReady (fun _ hx => hx)
+    compoundHollar_creditReady (fun _ hx => hx)
 
 theorem raw_compound_creditReady (s : State) (caller a b n : Nat) (h : CreditReadyHistory s) :
     OnSuccess (fun result : State × Nat => CreditReadyHistory result.1) (rawRunCall s ⟨24, caller, a, b, n⟩) := by

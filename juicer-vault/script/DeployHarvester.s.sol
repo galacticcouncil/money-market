@@ -3,6 +3,7 @@ pragma solidity ^0.8.22;
 
 import "forge-std/Script.sol";
 import {Harvester} from "../src/Harvester.sol";
+import {ISubLoop} from "../src/interfaces/ISubLoop.sol";
 
 /// @notice Deploy the role-free Harvester (full-balance distribution +
 ///         pro-rata completeness check). Non-proxy → this replaces the old
@@ -28,8 +29,11 @@ contract DeployHarvester is Script {
         address subLoop = vm.envOr("SUBLOOP", SUBLOOP);
         address prime = vm.envOr("PRIME", DCL);
         address gov = vm.envOr("GOV", GOV);
+        // the token the loop pays; HOLLAR once the loop runs an implementation with harvestToken()
+        address token = vm.envOr("HARVEST_TOKEN", address(0));
+        if (token == address(0)) token = ISubLoop(subLoop).harvestToken();
         vm.startBroadcast(deployerKey);
-        Harvester h = new Harvester(subLoop, prime, gov);
+        Harvester h = new Harvester(subLoop, prime, token, gov);
         vm.stopBroadcast();
         console2.log("Harvester:", address(h));
         console2.log("Fresh deployment: wire SubLoop/vault registry, then DeployFees before deposits.");

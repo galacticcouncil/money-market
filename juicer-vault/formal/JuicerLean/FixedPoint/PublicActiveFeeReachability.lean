@@ -223,10 +223,10 @@ theorem harvestAll_activeFeeSafe (s : State) (minimum : Nat) (h : ActiveFeeSafe 
     OnSuccess (fun result : State × Nat => ActiveFeeSafe result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
   have hn := checkpoint_activeFeeSafe s zeroId zeroId h
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     ActiveFeeSafe (checkpoint s zeroId zeroId) minimum hn
     (harvestFunding_activeFeeSafe (checkpoint s zeroId zeroId) (harvestBurn (checkpoint s zeroId zeroId)) hn)
-    compoundFunds_activeFeeSafe (fun _ hx => hx)
+    compoundHollar_activeFeeSafe (fun _ hx => hx)
 
 theorem raw_compound_activeFeeSafe (s : State) (caller a b n : Nat) (h : ActiveFeeSafe s) :
     OnSuccess (fun result : State × Nat => ActiveFeeSafe result.1) (rawRunCall s ⟨24, caller, a, b, n⟩) := by

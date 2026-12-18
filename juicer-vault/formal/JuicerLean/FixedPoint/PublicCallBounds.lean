@@ -275,6 +275,36 @@ theorem compoundFunds_callBounds (s : State) (out reward service feeAmount : Nat
   exact compoundFinish_callBounds _ _ _ _ _ _ _ _
     (callBounds_synth (pay next 0 0).1 s.synth (pay_callBounds next 0 0 hn))
 
+theorem addPositionCash_callBounds (s : State) (amount : Nat) (h : PublicCallBounds s) :
+    PublicCallBounds (addPositionCash s amount) :=
+  h
+
+theorem hollarRepay_callBounds (s : State) (spend : Nat) (h : PublicCallBounds s) : PublicCallBounds (hollarRepay s spend) :=
+  callBounds_synth _ s.synth (pay_callBounds _ 0 0 (addPositionCash_callBounds s spend h))
+
+theorem hollarRetain_callBounds (s : State) (rewardSpent cashBefore : Nat) (h : PublicCallBounds s) :
+    PublicCallBounds (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_callBounds s _ h
+  · exact h
+
+theorem hollarSale_callBounds (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : PublicCallBounds s) : OnSuccess PublicCallBounds (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · exact fundCollateral_callBounds s _ _ _ h
+
+theorem compoundHollar_callBounds (s : State) (minimum amount reward service feeAmount : Nat) (h : PublicCallBounds s) :
+    OnSuccess PublicCallBounds (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_callBounds _ _ _ _ _ _ _ (hollarRetain_callBounds _ _ _ (hollarRepay_callBounds s _ h))
+
 theorem activateWaiting_callBounds (s : State) (shares owed debt synth : Nat) (h : PublicCallBounds s) :
     PublicCallBounds (activateWaiting s shares owed debt synth) :=
   callBounds_setRequest s s.unwind _ h (h.2.2 s.unwind)

@@ -496,7 +496,7 @@ contract CollateralVault is
     }
 
     /// @notice swap `tokenIn` into collateral rewards after servicing Main interest;
-    /// the Harvester calls this with each vault's PRIME cut.
+    /// the Harvester calls this with each vault's HOLLAR cut.
     function compound(address tokenIn, uint256 amountIn, uint256 minCollateralOut, bytes calldata route)
         external
         nonReentrant

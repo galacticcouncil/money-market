@@ -18,6 +18,7 @@ import { connectSubstrate, type Substrate } from './substrate.js';
 import {
   ENTRY, EXIT, FILLED, RETURNED, WAITING, intentRoute, palletIntentId, quoteRate, submittedIntent, entryCostBps,
 } from './intent-policy.js';
+import { chooseHarvester, harvestLegs, harvestTokenOf, harvestValue, standingQuote } from './harvest-policy.js';
 
 const hydration: Chain = {
   id: 222222,
@@ -197,6 +198,7 @@ export class JuicerLooper {
   private synced?: Map<Address, bigint>;
   private rampHeld?: boolean;
   private mainServiceAttempt?: Map<Address, bigint>;
+  private harvestTokens?: Map<string, Address>;
   private duty = false;
 
   // drains a submitted transaction but never starts another write
@@ -314,8 +316,9 @@ export class JuicerLooper {
     let harvested = false;
     if (turn && this.harvester && !paused && !emergency && frozen.size === 0) {
       try {
-        if (await this.read(HARVESTER_ABI, this.harvester, 'harvestable')) {
-          harvested = await this.onTurn(() => this.poke(HARVESTER_ABI, this.harvester, 'harvest', 'harvest (skim+distribute)', [[]]));
+        const harvester = await this.liveHarvester();
+        if (await this.read(HARVESTER_ABI, harvester, 'harvestable')) {
+          harvested = await this.onTurn(() => this.poke(HARVESTER_ABI, harvester, 'harvest', 'harvest (skim+distribute)', [[]]));
         }
       } catch (error) {
         console.error(`[ALERT] harvest preview failed: ${shortErr(error)}`);
@@ -800,25 +803,77 @@ export class JuicerLooper {
     }
   }
 
-  private async harvestWorthwhile(primeAmount: bigint, gasWei: bigint, now: bigint): Promise<boolean> {
-    const prime = await this.read([view('prime', 'address')], this.subLoop, 'prime') as Address;
+  private quotesFor(functionName: string, result: Hex, fills: readonly Fill[], serviceLanes: ReadonlySet<string>,
+    standing: readonly {lane: Hex; amountIn: bigint; minOut: bigint}[]) {
+    const quotes = executionQuotes(fills, CONFIG.QUOTE_DRIFT_BPS, serviceLanes, standing);
+    if (functionName !== 'harvest') return quotes;
+    return harvestLegs(quotes, serviceLanes, decodeAbiParameters([{type: 'uint256'}], result)[0]);
+  }
+
+  // the servicing lane's standing quote for a harvest, at its minimum and the oracle price
+  private async standingServiceQuote(lane: Hex, collateral: Address, hollar: Address, blockNumber: bigint) {
+    const at = {blockNumber} as const;
+    const [, minimum] = await this.publicClient.readContract({address: CONFIG.EXECUTION_CONTROLLER, abi: EXECUTION_ABI,
+      functionName: 'limits', args: [lane], ...at});
+    const provider = await this.publicClient.readContract({address: this.pool, abi: [view('ADDRESSES_PROVIDER', 'address')],
+      functionName: 'ADDRESSES_PROVIDER', ...at}) as Address;
+    const oracle = await this.publicClient.readContract({address: provider, abi: [view('getPriceOracle', 'address')],
+      functionName: 'getPriceOracle', ...at}) as Address;
+    const priceAbi = parseAbi(['function getAssetPrice(address) view returns (uint256)']);
+    const [priceIn, priceOut, decimalsIn, decimalsOut] = await Promise.all([
+      this.publicClient.readContract({address: oracle, abi: priceAbi, functionName: 'getAssetPrice', args: [collateral], ...at}),
+      this.publicClient.readContract({address: oracle, abi: priceAbi, functionName: 'getAssetPrice', args: [hollar], ...at}),
+      this.publicClient.readContract({address: collateral, abi: [view('decimals', 'uint8')], functionName: 'decimals', ...at}),
+      this.publicClient.readContract({address: hollar, abi: [view('decimals', 'uint8')], functionName: 'decimals', ...at}),
+    ]) as [bigint, bigint, number, number];
+    return standingQuote(lane, minimum, priceIn, priceOut, Number(decimalsIn), Number(decimalsOut));
+  }
+
+  // the loop's harvester, followed across a rewiring; HARVESTER_ADDRESS only enables harvests and stands in
+  private async liveHarvester(): Promise<Address> {
+    let live: Address | undefined;
+    try {
+      live = await this.read([view('harvester', 'address')], this.subLoop, 'harvester') as Address;
+      this.note('harvester-read');
+    } catch (error) {
+      this.note('harvester-read', `[ALERT] loop harvester unreadable, using HARVESTER_ADDRESS: ${shortErr(error)}`);
+    }
+    const harvester = chooseHarvester(live, this.harvester);
+    this.note('harvester', harvester.toLowerCase() !== this.harvester.toLowerCase()
+      ? `harvester: following the loop's ${harvester}, not HARVESTER_ADDRESS ${this.harvester}` : undefined);
+    return harvester;
+  }
+
+  // what the harvester compounds: HOLLAR from harvestToken(), or PRIME on a harvester that predates it
+  private async harvestToken(harvester: Address, read: (address: Address, name: string) => Promise<Address>): Promise<Address> {
+    const known = (this.harvestTokens ??= new Map<string, Address>());
+    const key = harvester.toLowerCase();
+    if (!known.has(key)) {
+      known.set(key, await harvestTokenOf(() => read(harvester, 'harvestToken'), () => read(this.subLoop, 'prime'), absentCall));
+    }
+    return known.get(key)!;
+  }
+
+  private async harvestWorthwhile(amount: bigint, gasWei: bigint, now: bigint, harvester: Address): Promise<boolean> {
+    const token = await this.harvestToken(harvester, async (address, name) =>
+      await this.read([view(name, 'address')], address, name) as Address);
     const provider = await this.read([view('ADDRESSES_PROVIDER', 'address')], this.pool, 'ADDRESSES_PROVIDER') as Address;
     const oracle = await this.read([view('getPriceOracle', 'address')], provider, 'getPriceOracle') as Address;
     const priceAbi = parseAbi(['function getAssetPrice(address) view returns (uint256)']);
-    const [primePrice, ethPrice, decimals, last] = await Promise.all([
-      this.read(priceAbi, oracle, 'getAssetPrice', [prime]),
+    const [price, ethPrice, decimals, last] = await Promise.all([
+      this.read(priceAbi, oracle, 'getAssetPrice', [token]),
       CONFIG.SPONSORED_GAS ? Promise.resolve(0n) : this.read(priceAbi, oracle, 'getAssetPrice', [CONFIG.GAS_ASSET_ADDRESS]),
-      this.read([view('decimals', 'uint8')], prime, 'decimals'),
-      this.read(HARVESTER_ABI, this.harvester, 'lastHarvestAt'),
+      this.read([view('decimals', 'uint8')], token, 'decimals'),
+      this.read(HARVESTER_ABI, harvester, 'lastHarvestAt'),
     ]) as [bigint, bigint, number, bigint];
-    if (!primePrice || (!CONFIG.SPONSORED_GAS && !ethPrice)) throw new Error('missing economic price');
+    if (!price || (!CONFIG.SPONSORED_GAS && !ethPrice)) throw new Error('missing economic price');
     let interest = 0n;
     for (const vault of this.vaults) {
       const ledger = await this.read(VAULT_ABI, vault, 'mainDebt') as Address;
       interest += await this.read(parseAbi(['function interestOf(uint256) view returns (uint256)']), ledger, 'interestOf', [0n]) as bigint;
     }
     const urgent = interest / 10n ** 10n >= CONFIG.MAIN_INTEREST_URGENT_USD8;
-    const value = primeAmount * primePrice / 10n ** BigInt(decimals);
+    const value = harvestValue(amount, price, decimals);
     const cost = gasWei * ethPrice / WAD;
     const execute = worthwhileHarvest(value, cost, CONFIG.HARVEST_MIN_USD8, CONFIG.HARVEST_MAX_GAS_BPS,
       urgent, now - last, CONFIG.HARVEST_MAX_DELAY_SECONDS);
@@ -865,8 +920,8 @@ export class JuicerLooper {
     if (urgent && candidates.length) return [candidates[0].result, candidates[0].fills] as const;
     const routes: Address[][] = [];
     if (operation === 'harvest') {
-      const prime = await getter(this.subLoop, 'prime');
-      for (const vault of this.vaults) routes.push([vault, prime, await getter(vault, 'collateral')]);
+      const token = await this.harvestToken(target, getter);
+      for (const vault of this.vaults) routes.push([vault, token, await getter(vault, 'collateral')]);
     } else {
       const hollar = await getter(this.subLoop, 'hollar'), aPrime = await getter(this.subLoop, 'primeAToken');
       routes.push(operation === 'pokeRepay' ? [this.subLoop, aPrime, hollar] : [this.subLoop, hollar, aPrime]);
@@ -965,6 +1020,7 @@ export class JuicerLooper {
       let quotedNumber = 0n;
       let fills: readonly Fill[] = [];
       const serviceLanes = new Set<string>();
+      const standing: {lane: Hex; amountIn: bigint; minOut: bigint}[] = [];
       const data = encodeFunctionData({abi: abi as any, functionName, args});
       if (guarded) {
         const quoted = await this.publicClient.getBlock({blockNumber: block.number - BigInt(CONFIG.QUOTE_DEPTH_BLOCKS)});
@@ -978,15 +1034,18 @@ export class JuicerLooper {
           }) as Address;
           const hollar = await get(this.subLoop, 'hollar');
           for (const vault of this.vaults) {
+            const collateral = await get(vault, 'collateral');
             const lane = await this.publicClient.readContract({address: CONFIG.EXECUTION_CONTROLLER,
               abi: EXECUTION_ABI, functionName: 'lane', blockNumber: quoted.number,
-              args: [await get(vault, 'mainDebt'), await get(vault, 'collateral'), hollar]});
+              args: [await get(vault, 'mainDebt'), collateral, hollar]});
             serviceLanes.add(lane.toLowerCase());
+            const quote = await this.standingServiceQuote(lane, collateral, hollar, quoted.number);
+            if (quote) standing.push(quote);
           }
         }
         options = {...options, address: CONFIG.EXECUTION_CONTROLLER, abi: EXECUTION_ABI, functionName: 'execute',
           args: [address, data, quoted.number, quoted.hash, quoted.timestamp + BigInt(CONFIG.QUOTE_TTL_SECONDS),
-            executionQuotes(fills, CONFIG.QUOTE_DRIFT_BPS, serviceLanes)]};
+            this.quotesFor(functionName, result, fills, serviceLanes, standing)]};
       }
       const simulated = await this.publicClient.simulateContract(options);
       if (!hasWork(simulated.result)) {
@@ -1007,7 +1066,7 @@ export class JuicerLooper {
       }
       if (functionName === 'harvest') {
         const amount = decodeAbiParameters([{type: 'uint256'}], simulated.result as Hex)[0];
-        if (!await this.harvestWorthwhile(amount, gas * gasPrice, block.timestamp)) return false;
+        if (!await this.harvestWorthwhile(amount, gas * gasPrice, block.timestamp, address)) return false;
       }
       if (guarded) {
         // previews and estimates can outlast the controller's block window;
@@ -1015,8 +1074,8 @@ export class JuicerLooper {
         const head = await this.publicClient.getBlockNumber();
         if (head + BigInt(CONFIG.QUOTE_INCLUSION_BLOCKS) - quotedNumber > await this.maxQuoteBlocks()) {
           const fresh = await this.publicClient.getBlock({blockNumber: head - BigInt(CONFIG.QUOTE_DEPTH_BLOCKS)});
-          const caps = fills.filter(f => !serviceLanes.has(f.lane.toLowerCase()))
-            .map(f => ({lane: f.lane, amountIn: f.amountIn, minOut: 0n}));
+          const caps = (options.args[5] as {lane: Hex; amountIn: bigint}[]).filter(q => !serviceLanes.has(q.lane.toLowerCase())
+            && fills.some(f => f.lane.toLowerCase() === q.lane.toLowerCase())).map(q => ({lane: q.lane, amountIn: q.amountIn, minOut: 0n}));
           const [result, refilled] = (await this.publicClient.simulateContract({account: this.account,
             address: CONFIG.EXECUTION_CONTROLLER, abi: EXECUTION_ABI, blockNumber: fresh.number, gas: budget,
             ...(caps.length ? {functionName: 'previewBounded', args: [address, data, caps]}
@@ -1024,7 +1083,7 @@ export class JuicerLooper {
           } as any)).result as readonly [Hex, readonly Fill[]];
           if (!hasWork(result)) return false;
           options = {...options, args: [address, data, fresh.number, fresh.hash,
-            fresh.timestamp + BigInt(CONFIG.QUOTE_TTL_SECONDS), executionQuotes(refilled, CONFIG.QUOTE_DRIFT_BPS, serviceLanes)]};
+            fresh.timestamp + BigInt(CONFIG.QUOTE_TTL_SECONDS), this.quotesFor(functionName, result, refilled, serviceLanes, standing)]};
         }
       }
       // some RPCs estimate reverting calls; re-simulate at the final allowance
@@ -1146,6 +1205,16 @@ function hasWork(result: unknown): boolean {
   if (typeof result === 'bigint') return result > 0n;
   if (typeof result === 'string' && result !== '0x') return decodeAbiParameters([{type: 'uint256'}], result as Hex)[0] > 0n;
   return true; // void calls (deLever, startUnwinds) rely on their on-chain guards
+}
+
+// a revert, or no code at the address: the function is not there to call
+function absentCall(error: unknown): boolean {
+  let cause = error as any;
+  while (cause) {
+    if (cause.name === 'ContractFunctionZeroDataError') return true;
+    cause = cause.cause;
+  }
+  return executionReverted(error);
 }
 
 function executionReverted(error: unknown): boolean {

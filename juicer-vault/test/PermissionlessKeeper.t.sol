@@ -166,9 +166,9 @@ contract PermissionlessKeeperTest is Test {
         vault.rebalance();
         assertGt(loop.sharesOf(address(vault)), 0, "vault holds loop shares");
 
-        // simulate unsolicited PRIME sitting at the Harvester
-        uint256 parked = 50e6;
-        prime.mint(address(harvester), parked);
+        // simulate unsolicited HOLLAR sitting at the Harvester
+        uint256 parked = 50e18;
+        hollar.mint(address(harvester), parked);
 
         // stale registry (vault not added) → fails loud, doesn't strand silently
         uint256[] memory none = new uint256[](0);
@@ -181,7 +181,7 @@ contract PermissionlessKeeperTest is Test {
         uint256 aEthBefore = aEth.balanceOf(address(vault));
         vm.prank(RANDO);
         harvester.harvest(none);
-        assertEq(prime.balanceOf(address(harvester)), 0, "parked PRIME fully distributed");
+        assertEq(hollar.balanceOf(address(harvester)), 0, "parked HOLLAR fully distributed");
         assertGt(aEth.balanceOf(address(vault)), aEthBefore, "compounded into collateral");
     }
 

@@ -6,10 +6,6 @@ set_option maxHeartbeats 1500000
 namespace Juicer.PublicCalls
 open Runtime
 
-def addPositionCash (s : State) (amount : Nat) : State :=
-  let next := setPosition s 0 { position s 0 with cash := (position s 0).cash+amount }
-  { next with ownedCash := next.ownedCash+amount }
-
 theorem addPositionCash_public (s : State) (amount : Nat) (h : PublicInvariant s) :
     PublicInvariant (addPositionCash s amount) := by
   have hi : 0 < s.positions.size := h.2.2.2.2.2.2.2.2.2.1
@@ -64,23 +60,9 @@ theorem bookFunding_public (s : State) (source protocol basis : Nat) (h : Public
     exact he
   · exact h.2.2.2.2.2
 
-def reserveRewardState (s : State) (value : Nat) : State :=
-  let v := allocationInput s
-  let added := min (allocationAvailable v-s.book.source-s.book.protocol) (value*s.held/v.equity)
-  { s with
-    book := { s.book with source := s.book.source+added },
-    basis := s.basis-min (added*v.equity/s.held) (s.basis-v.required) }
-
 theorem reserveReward_public (s : State) (value : Nat) (h : PublicInvariant s) :
     PublicInvariant (reserveRewardState s value) :=
   bookFunding_public s _ s.book.protocol _ h
-
-def fundCollateral (s : State) (minted returned feeAmount : Nat) : State :=
-  let next := setWallet s fundId (wallet s fundId+minted)
-  { next with
-    supply := next.supply+minted, assets := next.assets+returned,
-    supplied := next.supplied+returned, reinvest := next.reinvest+returned,
-    feesCollateral := next.feesCollateral+feeAmount }
 
 theorem fundCollateral_public (s : State) (minted returned feeAmount : Nat) (h : PublicInvariant s) :
     PublicInvariant (fundCollateral s minted returned feeAmount) := by
@@ -233,6 +215,37 @@ theorem compoundFunds_public (s : State) (out reward service feeAmount : Nat) (h
   have hi : 0 < next.positions.size := hn.2.2.2.2.2.2.2.2.2.1
   rw [compoundTail_eq]
   exact compoundFinish_public _ _ _ _ _ _ _ _ (synth_public _ _ (pay_public next 0 0 hi hn))
+
+theorem hollarRepay_public (s : State) (spend : Nat) (h : PublicInvariant s) :
+    PublicInvariant (hollarRepay s spend) := by
+  have hn := addPositionCash_public s spend h
+  have hi : 0 < (addPositionCash s spend).positions.size := hn.2.2.2.2.2.2.2.2.2.1
+  exact synth_public _ s.synth (pay_public _ 0 0 hi hn)
+
+theorem hollarRetain_public (s : State) (rewardSpent cashBefore : Nat) (h : PublicInvariant s) :
+    PublicInvariant (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_public s _ h
+  · exact h
+
+theorem hollarSale_public (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : PublicInvariant s) :
+    OnSuccess PublicInvariant (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · exact fundCollateral_public s _ _ _ h
+
+theorem compoundHollar_public (s : State) (minimum amount reward service feeAmount : Nat)
+    (h : PublicInvariant s) :
+    OnSuccess PublicInvariant (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_public _ _ _ _ _ _ _ (hollarRetain_public _ _ _ (hollarRepay_public s _ h))
 
 theorem collateralEdit_public (s : State) (owner amount : Nat) (h : PublicInvariant s) :
     PublicInvariant { s with collateral := s.collateral.set! owner amount } := by

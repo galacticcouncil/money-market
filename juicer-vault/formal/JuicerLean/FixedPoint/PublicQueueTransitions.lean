@@ -177,4 +177,34 @@ theorem compoundFunds_queue (s : State) (out reward service feeAmount : Nat) (h 
   exact compoundFinish_queue _ _ _ _ _ _ _ _
     (queue_synth (pay next 0 0).1 s.synth (pay_queue next 0 0 hn))
 
+theorem addPositionCash_queue (s : State) (amount : Nat) (h : QueueBacking s) :
+    QueueBacking (addPositionCash s amount) :=
+  queue_setPosition s 0 _ h
+
+theorem hollarRepay_queue (s : State) (spend : Nat) (h : QueueBacking s) : QueueBacking (hollarRepay s spend) :=
+  queue_synth _ s.synth (pay_queue _ 0 0 (addPositionCash_queue s spend h))
+
+theorem hollarRetain_queue (s : State) (rewardSpent cashBefore : Nat) (h : QueueBacking s) :
+    QueueBacking (hollarRetain s rewardSpent cashBefore) := by
+  unfold hollarRetain
+  split
+  · exact reserveReward_queue s _ h
+  · exact h
+
+theorem hollarSale_queue (s : State) (minimum amount spend reward rewardSpent feeAmount : Nat)
+    (h : QueueBacking s) : OnSuccess QueueBacking (hollarSale s minimum amount spend reward rewardSpent feeAmount) := by
+  unfold hollarSale
+  dsimp only
+  split
+  · exact h
+  · split
+    · trivial
+    · split
+      · trivial
+      · exact fundCollateral_queue s _ _ _ h
+
+theorem compoundHollar_queue (s : State) (minimum amount reward service feeAmount : Nat) (h : QueueBacking s) :
+    OnSuccess QueueBacking (compoundHollar s minimum amount reward service feeAmount) :=
+  hollarSale_queue _ _ _ _ _ _ _ (hollarRetain_queue _ _ _ (hollarRepay_queue s _ h))
+
 end Juicer.PublicCalls

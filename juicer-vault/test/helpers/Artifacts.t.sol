@@ -6,6 +6,10 @@ import {Vm} from "forge-std/Vm.sol";
 // forge-lint: disable-next-line(unused-import)
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
+interface IHarvestTokenSource {
+    function harvestToken() external view returns (address);
+}
+
 /// @dev deploys system contracts from their artifacts so test contracts don't embed (and re-optimize)
 /// their creation code; caller, nonce and pranks behave as with `new`. the .t.sol suffix keeps it and
 /// its imports out of production builds (--skip test), whose ast ids they would shift
@@ -40,8 +44,13 @@ library Artifacts {
         return VM.deployCode("SyntheticToken.sol:SyntheticToken", abi.encode(name, symbol, admin));
     }
 
+    /// @dev the harvest token is whatever the source pays
     function harvester(address loop, address prime, address admin) internal returns (address) {
-        return VM.deployCode("Harvester.sol:Harvester", abi.encode(loop, prime, admin));
+        return harvester(loop, prime, IHarvestTokenSource(loop).harvestToken(), admin);
+    }
+
+    function harvester(address loop, address prime, address token, address admin) internal returns (address) {
+        return VM.deployCode("Harvester.sol:Harvester", abi.encode(loop, prime, token, admin));
     }
 
     function feeController(address governance, address recipient) internal returns (address) {

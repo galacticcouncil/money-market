@@ -15,7 +15,7 @@ import {MockDispatch} from "./mocks/MockDispatch.sol";
 import {MockSwapper} from "./mocks/MockSwapper.sol";
 import {Artifacts} from "./helpers/Artifacts.t.sol";
 
-/// @notice harvest skims prime carry above cost basis and compounds it into the
+/// @notice harvest skims carry above cost basis in HOLLAR and compounds it into the
 ///         eth vault's collateral; loop equity returns to its basis.
 contract HarvestTest is Test {
     MockERC20 eth;
@@ -137,7 +137,7 @@ contract HarvestTest is Test {
         // share price rose: vault's ETH collateral grew (yield compounded in)
         assertGt(aEth.balanceOf(address(vault)), aEthBefore, "yield compounded into jETH");
         assertApproxEqAbs(loop.totalEquity() * 1e10, loop.principalEquity() + retained, 1e12,
-            "earned execution allowance stays in PRIME");
+            "earned execution allowance stays in the loop");
     }
 
     /// prime appreciation is carry: harvest skims it at the oracle price and
@@ -181,11 +181,13 @@ contract HarvestTest is Test {
         uint256 retained = loop.executionCostReserve();
         uint256 expected = (loop.totalEquity() * 1e10 - loop.principalEquity() - inFlight - retained) / 1e12;
 
-        // harvest mid-redemption skims only the yield
+        // harvest mid-redemption skims only the yield, borrowed: the unwind's cash and PRIME stay
         uint256 beforePrime = aPrime.balanceOf(address(loop));
+        uint256 beforeDebt = hollarDebt.balanceOf(address(loop));
         harvester.harvest(new uint256[](1));
-        uint256 surplusPrime = beforePrime - aPrime.balanceOf(address(loop));
-        assertApproxEqAbs(surplusPrime, expected, 1, "skim only carry above cost allowance");
+        assertEq(aPrime.balanceOf(address(loop)), beforePrime, "the PRIME stays");
+        uint256 surplus = hollarDebt.balanceOf(address(loop)) - beforeDebt;
+        assertApproxEqAbs(surplus, expected * 1e12, 1e12, "skim only carry above cost allowance");
         assertEq(loop.unwindTargetEquity(), inFlight, "in-flight equity untouched");
 
         // the exiter still settles to ~their full half ETH

@@ -215,10 +215,10 @@ theorem harvestAll_metadata (s : State) (minimum : Nat) (h : PublicMetadata s) :
     OnSuccess (fun result : State × Nat => PublicMetadata result.1) (harvestAll s minimum) := by
   rw [harvestProgram_exact]
   have hn := checkpoint_metadata s zeroId zeroId h
-  exact harvestProgram_preserves harvestable sourceValue quoteCollateral splitHarvest compoundFunds
+  exact harvestProgram_preserves harvestable sourceValue splitHarvest compoundHollar
     PublicMetadata (checkpoint s zeroId zeroId) minimum hn
     (harvestFunding_metadata (checkpoint s zeroId zeroId) (harvestBurn (checkpoint s zeroId zeroId)) hn)
-    compoundFunds_metadata (fun _ hx => hx)
+    compoundHollar_metadata (fun _ hx => hx)
 
 theorem raw_compound_metadata (s : State) (caller a b n : Nat) (h : PublicMetadata s) :
     OnSuccess (fun result : State × Nat => PublicMetadata result.1) (rawRunCall s ⟨24, caller, a, b, n⟩) := by

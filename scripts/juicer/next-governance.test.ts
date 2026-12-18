@@ -306,6 +306,25 @@ test("the execution policy has one budget per direction, one harvest budget and 
   assert.throws(() => executionPolicy({ subLoop: LOOP, harvester: HV, hollar: H, prime: PR, aPrime: A, vaults: [] }, { ...spec, entry: { ...spec.entry, maximum: utils.parseUnits("30000", 18) } }), /maximum <= capacity/);
 });
 
+test("a harvester paid in HOLLAR adds a HOLLAR budget and a HOLLAR → collateral lane per vault", () => {
+  const hollarSpec = { ...spec, harvestHollar: LAUNCH.harvestHollar };
+  const p = executionPolicy({ subLoop: LOOP, harvester: HV, hollar: H, prime: PR, aPrime: A, harvestToken: H, vaults: [launchVault] }, hollarSpec);
+  assert.deepEqual(p.budgets.map(b => b.name), ["entry", "unwind", "harvest", "harvest-hollar", "service-BTC"]);
+  const hl = p.limits.find(l => l.name === "harvest-hollar-BTC")!;
+  assert.equal(hl.lane, laneId(V2, H, TB));
+  assert.equal(hl.group, groupId("harvest-hollar"));
+  assert.deepEqual([hl.minimum, hl.maximum, hl.maxShortfallBps], [utils.parseUnits("0.01", 18).toString(), utils.parseUnits("50", 18).toString(), 100]);
+  assert.equal(p.budgets.find(b => b.name === "harvest-hollar")!.token, H);
+  // the PRIME lanes stay; a PRIME harvester gets no HOLLAR lanes
+  assert.ok(p.limits.some(l => l.name === "harvest-BTC"));
+  assert.deepEqual(executionPolicy({ subLoop: LOOP, harvester: HV, hollar: H, prime: PR, aPrime: A, harvestToken: PR, vaults: [launchVault] }, hollarSpec).budgets.map(b => b.name),
+    ["entry", "unwind", "harvest", "service-BTC"]);
+  assert.throws(() => executionPolicy({ subLoop: LOOP, harvester: HV, hollar: H, prime: PR, aPrime: A, harvestToken: H, vaults: [launchVault] }, spec), /harvestHollar/);
+  const calls = executionCalls(emptyExecution(p), p).map(c => c.label);
+  assert.ok(calls.indexOf("controller.configureBudget(harvest-hollar, 1000000000000000000000 cap, 1000000000000000000/s)") <
+    calls.indexOf("controller.configureLimit(harvest-hollar-BTC, 10000000000000000..50000000000000000000)"));
+});
+
 test("execution is planned budgets first, lanes, prices, entrypoints, then bindings, and only once", () => {
   const p = launchPolicy();
   const calls = executionCalls(emptyExecution(p), p);
